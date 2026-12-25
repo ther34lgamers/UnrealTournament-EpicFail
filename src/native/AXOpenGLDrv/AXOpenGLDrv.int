@@ -1,0 +1,6 @@
+[Public]
+Object=(Name=AXOpenGLDrv.NabGpuRenderDevice,Class=Class,MetaClass=Engine.RenderDevice)
+Preferences=(Caption="GPU Rendering (AXOpenGLDrv)",Parent="Rendering",Class=AXOpenGLDrv.NabGpuRenderDevice,Immediate=True)
+
+[NabGpuRenderDevice]
+ClassCaption="GPU Rendering (AXOpenGLDrv)"

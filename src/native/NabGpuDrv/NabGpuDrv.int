@@ -1,0 +1,6 @@
+[Public]
+Object=(Name=NabGpuDrv.NabGpuRenderDevice,Class=Class,MetaClass=Engine.RenderDevice)
+Preferences=(Caption="GPU Rendering (NabGpuDrv)",Parent="Rendering",Class=NabGpuDrv.NabGpuRenderDevice,Immediate=True)
+
+[NabGpuRenderDevice]
+ClassCaption="GPU Rendering (NabGpuDrv)"

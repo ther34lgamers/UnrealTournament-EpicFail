@@ -1,0 +1,49 @@
+Unreal Engine Modernizer Noncommercial Attribution License, version 1.0
+
+Copyright (c) 2026 the real gamers. All rights reserved except as granted below.
+
+"The Software" means the source code, tools, build scripts and documentation this license accompanies (the Unreal Engine
+Modernizer project), and any binary or other output built from them. "The Project" means Unreal Engine Modernizer by the real
+gamers.
+
+1. Scope. This license covers only the authors' own work in the Software. It grants no rights in Unreal, Unreal Tournament, the
+   OldUnreal patches or SDK, any game, or the UnrealScript sources exported from them that the repository holds for reference
+   (src/scripts); those belong to their respective owners, and using the Software with them is subject to their terms. Files
+   in a directory that has its own license file (src/native/SoftDrv) are covered by that license instead of this one. The
+   NabGpuDrv render devices and their executor (src/native/NabGpuDrv, src/native/NabGpuExec,
+   src/native/common/NabGpuStream.h and packaging/nabgpudrv) are covered by src/native/NabGpuDrv/LICENSE instead of this one.
+
+2. Permission. You may use, copy, study, modify and compile the Software, and distribute it and works based on it, for
+   noncommercial purposes only, under the conditions below.
+
+3. Noncommercial only. You may not:
+   a. sell the Software or any work that contains it, is based on it or was produced with it, or charge any fee for copying,
+      distributing, hosting, downloading or otherwise providing access to them;
+   b. include the Software or such a work in any product or service that is sold, licensed for a fee, offered as part of a
+      paid subscription or paid service, or used to earn revenue, including advertising or sponsorship revenue;
+   c. use the Software in the course of any business or for any other commercial advantage or monetary compensation.
+   Personal, educational, research, preservation and hobby use, and free distribution, are noncommercial.
+
+4. Attribution. Every project that uses the Software, in whole or in part, modified or not, whether by including its code,
+   building on it, or distributing something produced with its tools, must credit the Project:
+   a. the credit must name "Unreal Engine Modernizer by the real gamers" and say that the project uses it;
+   b. it must appear where the project credits its own authors and sources: at least in the project's README or equivalent
+      documentation, and in its in-application credits or about screen if it has one;
+   c. it must be at least as prominent as the credit given to any other third-party component;
+   d. it must not suggest that the Project or its authors endorse or are responsible for your project.
+
+5. The terms stay with the Software. The Software, modified versions of it and the parts of it contained in any other work
+   remain subject to this license, and may be distributed only with this license, unchanged, included. Modified files must
+   state that you changed them. You may not grant anyone rights in them that this license does not grant.
+
+6. Notices. Keep all copyright notices and this license with every copy of the Software and every work based on it.
+
+7. Termination. Any use or distribution that does not comply with this license ends your rights under it automatically. If you
+   come into compliance within 30 days of first learning of the breach, and it is your first breach, your rights are restored.
+
+8. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+   THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+   ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Permission for uses this license does not allow, including commercial use, may be requested from the copyright holder.

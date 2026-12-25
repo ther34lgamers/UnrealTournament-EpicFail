@@ -1,0 +1,14 @@
+--- !tapi-tbd
+# Hand-written text-based stub of iOS's CoreFoundation: only the symbols libUTShim.dylib uses.
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'
+current-version: 4040.1.255
+compatibility-version: 150
+exports:
+  - targets:         [ arm64-ios ]
+    symbols:         [ _CFArrayCreate, _CFBundleCopyResourcesDirectoryURL, _CFBundleGetMainBundle,
+                       _CFDictionaryCreate, _CFErrorCreate, _CFRelease, _CFStringCreateWithBytes,
+                       _CFStringCreateWithCString, _CFURLGetFileSystemRepresentation, _kCFErrorLocalizedDescriptionKey,
+                       _kCFTypeArrayCallBacks, _kCFTypeDictionaryKeyCallBacks, _kCFTypeDictionaryValueCallBacks ]
+...

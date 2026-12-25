@@ -1,0 +1,12 @@
+--- !tapi-tbd
+# Hand-written text-based stub of SDL2 built for iOS (bundled as Frameworks/libSDL2-2.0.0.dylib): the one function
+# libUTShim.dylib calls. The versions are those the 469e executable records for SDL2 (3001.1.0, compatibility 3001.0.0).
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '@rpath/libSDL2-2.0.0.dylib'
+current-version: 3001.1
+compatibility-version: 3001
+exports:
+  - targets:         [ arm64-ios ]
+    symbols:         [ _SDL_UIKitRunApp ]
+...

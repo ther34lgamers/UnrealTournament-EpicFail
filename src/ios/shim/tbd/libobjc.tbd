@@ -1,0 +1,12 @@
+--- !tapi-tbd
+# Hand-written text-based stub of iOS's Objective-C runtime: only the symbols libUTShim.dylib uses.
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '/usr/lib/libobjc.A.dylib'
+current-version: 228
+exports:
+  - targets:         [ arm64-ios ]
+    symbols:         [ _class_addMethod, _class_getInstanceMethod, _class_getName, _class_replaceMethod,
+                       _objc_autorelease, _objc_autoreleasePoolPop, _objc_autoreleasePoolPush, _objc_getClass,
+                       _objc_msgSend, _objc_release, _objc_retain, _object_getClass, _sel_registerName ]
+...

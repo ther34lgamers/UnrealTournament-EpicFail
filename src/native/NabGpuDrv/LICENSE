@@ -1,0 +1,50 @@
+NabGpuDrv Noncommercial Source License, version 1.0
+
+Copyright (c) 2026 the real gamers. All rights reserved except as granted below.
+
+"The Software" means the source code, build scripts and documentation this license accompanies (the NabGpuDrv render devices for
+OldUnreal's Unreal Tournament 469 and Unreal 227 engines, the command-stream executor that replays their frames, and their supporting
+files), and any binary built from them. "A modified version" means the Software with any change to its source code or build
+scripts, and any binary built from such changed source.
+
+1. Scope. This license covers only the authors' own work in the Software. It grants no rights in Unreal, Unreal Tournament, the
+   OldUnreal patches or SDKs, or any game; those belong to their respective owners, and using the Software with them is subject
+   to their terms.
+
+2. Permission. You may use, copy, study, modify and compile the Software, and distribute it and works based on it, for
+   noncommercial purposes only, under the conditions below.
+
+3. Noncommercial only. You may not:
+   a. sell the Software or any work that contains it or is based on it, or charge any fee for copying, distributing, hosting,
+      downloading or otherwise providing access to them;
+   b. include the Software or a work based on it in any product or service that is sold, licensed for a fee, offered as part of
+      a paid subscription or paid service, or used to earn revenue, including advertising or sponsorship revenue;
+   c. use the Software in the course of any business or for any other commercial advantage or monetary compensation.
+   Personal, educational, research, preservation and hobby use, and free distribution, are noncommercial.
+
+4. Source must accompany every distribution of a modified version. Whenever you distribute a modified version of the Software,
+   in any form, including compiled binaries alone or inside a larger package:
+   a. the same distribution must include an archive (for example .zip or .tar.gz) of the complete corresponding source code of
+      the modified version as distributed, including all of your modifications and the scripts needed to build it. A link, an
+      offer or a reference to another location does not satisfy this condition;
+   b. that archive must include this license, unchanged.
+   Distributing the Software unmodified, as source or as binaries built from unmodified source, does not require a source
+   archive; clause 6 still applies. The source of a larger work that merely contains or loads the Software (such as a game, an
+   engine or an app) is not required by this clause; only the Software and modifications of it.
+
+5. Same terms for modifications. A modified version of the Software, and any work based on it, may be distributed only under
+   this license. Modified files must state that you changed them. You may not impose further restrictions on recipients'
+   exercise of the rights granted here.
+
+6. Notices. Keep all copyright notices and this license with every copy of the Software and every work based on it, including
+   binary distributions.
+
+7. Termination. Any use or distribution that does not comply with this license ends your rights under it automatically. If you
+   come into compliance within 30 days of first learning of the breach, and it is your first breach, your rights are restored.
+
+8. No warranty. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+   THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+   ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Permission for uses this license does not allow, including commercial use, may be requested from the copyright holder.

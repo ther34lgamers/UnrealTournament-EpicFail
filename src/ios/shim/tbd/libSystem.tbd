@@ -1,0 +1,13 @@
+--- !tapi-tbd
+# Hand-written text-based stub of iOS's libSystem: only the symbols libUTShim.dylib and libfmod.dylib use. libSystem
+# re-exports libdyld, libsystem_c, libsystem_kernel and libsystem_platform, so every name below resolves through it.
+tbd-version:     4
+targets:         [ arm64-ios ]
+install-name:    '/usr/lib/libSystem.B.dylib'
+current-version: 1356
+exports:
+  - targets:         [ arm64-ios ]
+    symbols:         [ ___error, __dyld_get_image_vmaddr_slide, _close,
+                       _dlopen, _dlsym, _free, _getenv, _lseek, _malloc, _mkdir, _open, _os_unfair_lock_lock,
+                       _os_unfair_lock_unlock, _read, _rename, _snprintf, _strlen, _unlink, _vsnprintf, _write ]
+...

@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# AppRun: the entry point of the Linux AppImages (built by scripts/make-appimage.sh), the same file for every game. The game's
+# own details come from game.conf next to this file (packaging/appimage/<game>.conf, copied there at build time).
+#
+#   ./<Game>.AppImage [game arguments]           start the game (arguments go to the game's launcher, e.g. a map)
+#   ./<Game>.AppImage --game-dir=DIR [...]       use the game files in DIR (and remember that folder)
+#   ./<Game>.AppImage --choose-game-dir [...]    forget the remembered folder and ask again
+#   ./<Game>.AppImage --where                    print the folders in use (game files, settings) and stop
+#   ./<Game>.AppImage --help
+#   (game.conf may add tools, e.g. Unreal Gold's --make-materials)
+#
+# Why there is more to it than "run the launcher": the AppImage's contents are a read-only squashfs mounted at a new
+# /tmp/.mount_* path on every start, while the engines (OldUnreal 469e, 227k) write their settings, logs, saved games and mod
+# settings into their own folder, and find the player's game files (maps, textures, sounds) only relative to it. So each start
+#
+#   1. finds the game files: in the AppImage's own folder by default (the player puts the AppImage into the game's folder),
+#      else in the folder chosen at an earlier start, else it asks (a folder dialog, or a prompt in a terminal);
+#   2. builds the "install view" in ~/.local/share/<APP_ID>/game: a writable folder laid out exactly like the release zip once
+#      the player has copied the game files into it. Its folders are real; its files are symlinks into the AppImage and into the
+#      game folder, except the engine executables and launcher scripts, which are copied (the engine finds its folder through
+#      /proc/self/exe, a launcher through its own path, and both resolve symlinks: a linked one would run inside the read-only
+#      mount). Whatever the engine writes there (settings, logs, saves) is a real file and stays from one start to the next;
+#   3. runs the zip's own launcher from the view, so everything it does (first-start settings, renderer restarts, the checks)
+#      works exactly as in the zip.
+#
+# The package holds none of OldUnreal's files (we may not redistribute them). Before the first view is built, the engine the game runs
+# on (OldUnreal's 227k or 469e patch) is downloaded from OldUnreal's release page, checked against its pinned SHA-256, unpacked into
+# ~/.local/share/<APP_ID>/package, our files (the package's game/ folder) are laid over it, the game's patch step (ou_patch in game.conf)
+# changes what the port needs changed, and what is left over is deleted. The progress of each step is shown (packaging/setup/ou-setup.sh).
+# It is done once, and again when the package is a newer one. The view is then built from that folder.
+#
+# The symlinks into the mount dangle once the game quits; the next start removes every symlink in the view and links again.
+# On the view's first creation, the settings and saved games of a zip install in the game folder are copied over once
+# (MIGRATE in game.conf), so a player can drop the AppImage into the folder of a zip install and keep playing where they were.
+# The AppImage runtime's portable mode works too: with a folder <AppImage>.home next to the AppImage the runtime points HOME
+# there, and the settings live in it.
+set -uo pipefail
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"      # the AppDir (the runtime also exports it as $APPDIR)
+NL=$'\n'
+# shellcheck source=/dev/null
+source "$here/game.conf"                                    # APP_NAME, APP_ID, LAUNCHER, DATA_DIRS, ... (see nab.conf)
+payload="$here/game"                                        # our files: the package holds nothing of OldUnreal's
+state="${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID"; view="$state/game"
+cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_ID"; saved="$cfgdir/game-dir"
+self="${OU_SELF:-${APPIMAGE:-$here}}"                      # the .AppImage file itself (the zip's start script; else the AppDir run directly)
+pkg="$state/package"                                        # OldUnreal's engine with our files over it (made below, once)
+embedded=0
+if [[ -f "$here/package/.ou-stamp" ]]; then pkg="$here/package"; embedded=1; fi      # a private full package (scripts/make-full-packages.sh): the engine is inside
+# shellcheck source=/dev/null
+source "$here/setup/ou-setup.sh"
+
+# ------------------------------------------------------------------ messages
+interactive() { [[ -t 0 && -t 2 ]]; }                       # started from a terminal, not by a double-click
+say() {   # an error the player sees however the game was started
+  echo "$1" >&2
+  interactive && return 0
+  if command -v zenity >/dev/null 2>&1; then zenity --error --title="$APP_NAME" --no-wrap --text="$1" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then kdialog --title "$APP_NAME" --error "$1" 2>/dev/null
+  elif command -v xmessage >/dev/null 2>&1; then xmessage -center "$1" 2>/dev/null
+  elif command -v notify-send >/dev/null 2>&1; then notify-send "$APP_NAME" "$1"
+  fi
+}
+ask_yes() {   # a yes/no question; true for yes
+  if interactive; then local a; read -r -p "$1 [Y/n] " a; [[ -z "$a" || "$a" == [yY]* ]]; return; fi
+  if command -v zenity >/dev/null 2>&1; then zenity --question --title="$APP_NAME" --no-wrap --text="$1" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then kdialog --title "$APP_NAME" --yesno "$1" 2>/dev/null
+  else return 1; fi
+}
+pick_folder() {   # prints the chosen folder; fails when cancelled or when there is no way to ask
+  if interactive; then
+    local d; read -r -e -p "Folder with your $APP_NAME files (${DATA_HINT}): " d || return 1
+    [[ -n "$d" ]] || return 1; d="${d/#\~/$HOME}"; printf '%s\n' "$d"
+  elif command -v zenity >/dev/null 2>&1; then
+    zenity --file-selection --directory --title="Choose the folder with your $APP_NAME files ($DATA_HINT)" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Choose the folder with your $APP_NAME files ($DATA_HINT)" --getexistingdirectory "$HOME" 2>/dev/null
+  else return 1; fi
+}
+
+# ------------------------------------------------------------------ arguments meant for this script
+explicit=""; choose=0; where=0; tool=""; args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --game-dir=*) explicit="${1#*=}" ;;
+    --game-dir) explicit="${2:-}"; shift ;;
+    --choose-game-dir) choose=1 ;;
+    --where) where=1 ;;
+    -h|--help)
+      me="$(basename "$self")"
+      echo "$APP_NAME (AppImage)"
+      echo "  ./$me [game arguments]          start the game (arguments go to its launcher, e.g. a map)"
+      echo "  ./$me --game-dir=DIR [...]      use the game files in DIR and remember that folder"
+      echo "  ./$me --choose-game-dir [...]   forget the remembered folder and ask again"
+      echo "  ./$me --where                   print the folders in use"
+      for t in "${TOOLS[@]}"; do echo "  ./$me --${t%%:*}    runs ${t#*:} (in a terminal)"; done
+      echo "Game files ($DATA_HINT): the AppImage's own folder, else the remembered one, else it asks."
+      echo "Settings, logs and saves: $view"; exit 0 ;;
+    *) matched=0
+       for t in "${TOOLS[@]}"; do [[ "$1" == "--${t%%:*}" ]] && { tool="${t#*:}"; matched=1; }; done
+       [[ $matched == 1 ]] || args+=("$1") ;;
+  esac
+  shift
+done
+
+# ------------------------------------------------------------------ 1. the game files
+# game_data_ok <dir> (game.conf) says whether <dir> holds the game's files. The order: --game-dir; the AppImage's own folder
+# (the default); the folder remembered from an earlier start; ask the player (a folder dialog or a terminal prompt).
+gamedir=""
+remember() { mkdir -p "$cfgdir" && printf '%s\n' "$1" > "$saved"; }
+if [[ -n "$explicit" ]]; then
+  explicit="$(cd "$explicit" 2>/dev/null && pwd)" && game_data_ok "$explicit" ||
+    { say "$APP_NAME's game files were not found in the folder given with --game-dir.$NL$NL$DATA_HELP"; exit 1; }
+  gamedir="$explicit"; remember "$gamedir"
+fi
+[[ $choose == 1 ]] && rm -f "$saved"
+if [[ -z "$gamedir" ]]; then
+  beside="$(dirname "$(readlink -f "$self")")"
+  if game_data_ok "$beside"; then gamedir="$beside"
+  elif [[ -n "${OU_SELF:-}" ]] && game_data_ok "$(dirname "$beside")"; then gamedir="$(dirname "$beside")"     # (the zip: the folder it was extracted into)
+  elif [[ $choose == 0 && -f "$saved" ]] && d="$(head -1 "$saved")" && game_data_ok "$d"; then gamedir="$d"
+  fi
+fi
+while [[ -z "$gamedir" ]]; do
+  # the initial setup: nothing next to the AppImage and nothing remembered (or no longer there): ask for the folder
+  interactive || command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1 || {
+    say "$APP_NAME's game files were not found next to this AppImage:$NL$beside$NL$NL$DATA_HELP${NL}Or start it with --game-dir=<folder with the game files>."; exit 1; }
+  if ! interactive; then        # a double-click: say first what the folder dialog is for
+    ask_yes "$APP_NAME's game files were not found next to this AppImage.$NL${NL}Choose the folder that has them ($DATA_HINT)?$NL${NL}(Or put the AppImage into that folder: it then finds them by itself.)" || exit 1
+  else echo "$APP_NAME's game files were not found next to this AppImage ($beside)."; fi
+  d="$(pick_folder)" || exit 1
+  d="$(cd "$d" 2>/dev/null && pwd)" || d=""
+  if [[ -n "$d" ]] && game_data_ok "$d"; then gamedir="$d"; remember "$gamedir"
+  else ask_yes "That folder does not have $APP_NAME's game files ($DATA_HINT).${NL}Choose another?" || exit 1; fi
+done
+
+if [[ $where == 1 ]]; then
+  printf 'Game files:   %s\nSettings etc: %s\nRemembered:   %s\n' "$gamedir" "$view" "$( [[ -f "$saved" ]] && head -1 "$saved" || echo '-')"
+  exit 0
+fi
+
+# ------------------------------------------------------------------ 2. the install view
+mkdir -p "$view" || { say "Could not create $view"; exit 1; }
+# one start at a time: two would rebuild the same view under each other (the lock is held until the game quits)
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$state/.lock"; flock -n 9 || { say "$APP_NAME is already running."; exit 1; }
+fi
+
+# ------------------------------------------------------------------ 1b. the engine (OldUnreal's patch), once
+# game.conf: ou_plan sets OU_KEY (a key of oldunreal.manifest), OU_TAR (tar options: what not to unpack) and OU_DEST (optional: the folder of the
+# package the engine is unpacked into); ou_patch <dir> (optional)
+# changes the unpacked files with our files in place; OU_SIZE_HINT is the download's size for the first question.
+ou_plan || { say "$APP_NAME has no engine for this computer ($(uname -m))."; exit 1; }
+ou_manifest "$OU_KEY" || { say "setup: unknown download $OU_KEY"; exit 1; }
+want="$OU_KEY $OU_SHA $(cat "$payload/.payload-id" 2>/dev/null)"
+if [[ $embedded == 0 && "$(cat "$pkg/.ou-stamp" 2>/dev/null)" != "$want" ]]; then
+  if miss="$(ou_have_tools)"; then :; else
+    say "$APP_NAME's first start downloads OldUnreal's engine and needs these tools: $miss$NL${NL}Install them (for example: sudo apt install curl bzip2) and start again."; exit 1
+  fi
+  [[ "${OU_ASSUME_YES:-0}" == 1 ]] || ask_yes "$APP_NAME's first start sets up the engine:$NL$NL  - downloads OldUnreal's $OU_WHAT from github.com/OldUnreal (about $(( OU_SIZE / 1048576 )) MB; checked against its published checksum)$NL  - adds this port's files and changes what the port needs changed$NL  - removes what is not needed again afterwards$NL${NL}Your game files are only read. Continue?" || exit 1
+  new="$state/package.new"; cache="$state/download"
+  rm -rf "$new"; mkdir -p "$new"
+  ou_into="$new"; [[ -n "${OU_DEST:-}" ]] && { ou_into="$new/$OU_DEST"; mkdir -p "$ou_into"; }      # OU_DEST (game.conf): where in the package the engine goes
+  ou_ui_open "$APP_NAME: setting up"; ou_ui_steps 5
+  ou_ui_step "Downloading OldUnreal's $OU_WHAT"
+  ou_download "$OU_KEY" "$cache" || { ou_ui_close; say "The download failed. Check the internet connection and start again.$NL${NL}It continues where it stopped."; rm -rf "$new"; exit 1; }
+  ou_ui_step "Unpacking"
+  ou_extract "$OU_KEY" "$OU_ARCHIVE" "$ou_into" "${OU_TAR[@]}" || { ou_ui_close; say "Could not unpack the download."; rm -rf "$new" "$cache"; exit 1; }
+  ou_ui_step "Adding this port's files"
+  ( cd "$payload" && find . -mindepth 1 -type d -exec mkdir -p "$new/{}" \; && find . -type f -not -name .payload-id -exec cp -pf {} "$new/{}" \; ) || { ou_ui_close; say "Could not copy the port's files into $new"; rm -rf "$new"; exit 1; }
+  ou_ui_progress 100 ""
+  ou_ui_step "Changing the engine files the port needs changed"
+  if declare -F ou_patch >/dev/null; then ou_patch "$new" ou_ui_progress || { ou_ui_close; say "The patch step failed: $OU_ERROR"; rm -rf "$new"; exit 1; }; fi
+  ou_ui_progress 100 ""
+  ou_ui_step "Cleaning up"
+  find "$new" \( -name '*.orig' -o -name '*.part' \) -delete
+  rm -rf "$cache"; printf '%s\n' "$want" > "$new/.ou-stamp"
+  rm -rf "$pkg"; mv "$new" "$pkg" || { ou_ui_close; say "Could not install into $pkg"; exit 1; }
+  ou_ui_progress 100 ""; ou_ui_close
+fi
+[[ "${OU_SETUP_ONLY:-0}" == 1 ]] && exit 0          # (the full packages are made from the package this made: scripts/make-full-packages.sh)
+first=0; [[ -f "$state/.view" ]] || first=1
+
+# a) drop what earlier starts made: every symlink (they point into an old mount or an old game folder) and the copies listed
+#    in .copied; real files (settings, logs, saves, the materials a tool made) stay
+find "$view" -type l -delete
+if [[ -f "$state/.copied" ]]; then
+  while IFS= read -r f; do rm -f "$view/$f"; done < "$state/.copied"
+fi
+: > "$state/.copied"
+
+# b) link the package, then the game files. A name taken once (compared without case, as the engines do on Windows and the game
+#    files' names vary in case between CD, GOG and Steam copies) is not taken again: the package's files win over the game
+#    folder's (Unreal Gold: 227's newer maps and textures replace the retail ones, as extracting the zip over them did), and a
+#    real file in the view wins over both.
+#    Thousands of files: the decisions are made in bash (no process per file), the links are then made with one
+#    `ln -s -t <folder> <files...>` per folder (a link's name is its target's, which is the name wanted).
+declare -A taken=() batch=()
+is_copied() { local p; for p in "${COPY[@]}"; do [[ "$1" == $p ]] && return 0; done; return 1; }
+link_tree() {   # <source dir> <relative dest dir in the view> [<file name glob> ...: only these]
+  local src="$1" dst="$2"; shift 2
+  local rel f dir key b ok p
+  while IFS= read -r -d '' f; do
+    rel="${f#"$src"/}"; [[ -n "$dst" ]] && rel="$dst/$rel"
+    b="${rel##*/}"
+    if [[ $# -gt 0 ]]; then ok=0; for p in "$@"; do [[ "${b,,}" == ${p,,} ]] && ok=1; done; [[ $ok == 1 ]] || continue; fi
+    key="${rel,,}"
+    [[ -n "${taken[$key]:-}" ]] && continue
+    taken[$key]=1
+    [[ -e "$view/$rel" ]] && continue                                   # a real file of the player's
+    dir="."; [[ "$rel" == */* ]] && dir="${rel%/*}"
+    if is_copied "$b"; then mkdir -p "$view/$dir" && cp -p "$f" "$view/$rel" && printf '%s\n' "$rel" >> "$state/.copied"
+    else batch[$dir]+="$f"$'\n'; fi
+  done < <(find -L "$src" -mindepth 1 -type f -print0 2>/dev/null)
+}
+link_tree "$pkg" ""
+for spec in "${DATA_DIRS[@]}"; do
+  name="${spec%%:*}"; filt=(); [[ "$spec" == *:* ]] && read -r -a filt <<< "${spec#*:}"
+  # the game folder's own spelling of the folder (maps, MAPS, Maps ...); the view uses the package's spelling
+  src="$(find -L "$gamedir" -mindepth 1 -maxdepth 1 -type d -iname "$name" -print -quit 2>/dev/null)"
+  [[ -n "$src" ]] || continue
+  link_tree "$src" "$name" "${filt[@]}"
+done
+for dir in "${!batch[@]}"; do
+  mapfile -t files <<< "${batch[$dir]%$'\n'}"
+  mkdir -p "$view/$dir" && ln -s -t "$view/$dir" -- "${files[@]}" ||
+    { say "Could not set up the game's files in $view/$dir"; exit 1; }
+done
+
+# c) first start of the view: carry the settings and saved games of a zip install in the game folder over, once
+if [[ $first == 1 ]]; then
+  for m in "${MIGRATE[@]}"; do
+    for f in "$gamedir"/$m; do
+      [[ -e "$f" && ! -L "$f" ]] || continue
+      rel="${f#"$gamedir"/}"
+      [[ -e "$view/$rel" && ! -L "$view/$rel" ]] && continue
+      mkdir -p "$(dirname "$view/$rel")"; rm -f "$view/$rel"; cp -r "$f" "$view/$rel" 2>/dev/null && echo "carried over: $rel" >&2
+    done
+  done
+  printf 'game files: %s\n' "$gamedir" > "$state/.view"
+fi
+
+# ------------------------------------------------------------------ 3. run
+# the window's class and app id are the game's own (APP_ID), so the desktop's dock and window switcher match the window to this game's
+# .desktop entry (StartupWMClass) and show its name: without them it was the engine's binary (ut-bin-amd64 for UT, NAB and DS9,
+# unreal-bin-amd64 for Unreal Gold and KHG). SDL 2 (469e) reads the first two, SDL 3 (227k) SDL_APP_ID.
+export SDL_VIDEO_X11_WMCLASS="$APP_ID" SDL_VIDEO_WAYLAND_WMCLASS="$APP_ID" SDL_APP_ID="$APP_ID"
+# game.conf may prepare the launcher's start (DS9: it tells the launcher which install to convert the game's part from)
+declare -F before_launch >/dev/null && before_launch
+if [[ -n "$tool" ]]; then
+  interactive || { say "Run this in a terminal: $(basename "$self") --${TOOLS[0]%%:*}"; exit 1; }
+  exec "$view/$tool" "${args[@]}"
+fi
+exec "$view/$LAUNCHER" "${args[@]}"

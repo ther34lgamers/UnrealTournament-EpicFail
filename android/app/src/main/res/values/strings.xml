@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Unreal Tournament</string>
+    <string name="shortcut_setup_short">Setup</string>
+    <string name="shortcut_setup_long">Game data and setup</string>
+</resources>

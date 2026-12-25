@@ -1,0 +1,2 @@
+[Public]
+Object=(Name=UTPad.UTPadMenuItem,Class=Class,MetaClass=UMenu.UMenuModMenuItem,Description="&Gamepad,Gamepad settings: sticks, buttons, aim assist, vibration.")
