@@ -92,10 +92,23 @@ typedef struct {
 	const WCHAR* PayloadDir;    /* our files, a folder beside the launcher (laid over the engine, replacing) */
 	const WCHAR* PayloadId;     /* tag and commit: a different one lays the payload and the patch again (no new download) */
 	BOOL (*Patch)(const WCHAR* Target, WCHAR* Err);   /* after the engine and the payload: the game's own changes; idempotent; may use OuUiProgress and OuRun */
+	int FinishSteps;            /* OuPrepare: the steps its Finish shows itself (0: none) */
 	const WCHAR* StampFile;     /* in the target: what was installed (readable by the player), e.g. L"OldUnreal-port-setup.txt" */
 } OuGame;
 BOOL OuEnsure(const OuGame* G, WCHAR* Target /* MAX_PATH */);
 BOOL OuSelfDir(WCHAR* Out);   /* the launcher's own folder */
+
+/* ---- under RecompLauncher (recomplauncher.json). It gives one folder for everything the game writes (RECOMPLAUNCHER_DATA): the player's
+ * game folder is then only read, and the game is set up in <data>\game from a copy of it. Only the setup step downloads, never Play. */
+BOOL OuLauncherData(WCHAR* Out /* MAX_PATH */);        /* the folder it gives; FALSE: not started by it */
+/* the setup step (--prepare --game-dir=<folder>): no window and no question, "progress <0-1> <text>" lines on standard output. OldUnreal's
+ * patch is downloaded only with --download-patch --accept-oldunreal-license, which the player's tick in the launcher gives. After it is set up, Finish makes what is left (the settings file). Returns the exit code. */
+int OuPrepare(const OuGame* G, void (*Finish)(const WCHAR* Target));
+/* Play: the folder the setup step made, FALSE when it has not run for this package (said on standard error) */
+BOOL OuPrepared(const OuGame* G, WCHAR* Target /* MAX_PATH */);
+/* the value of a --name=value argument (Name with its dashes and the equals sign); FALSE when it is not there or empty */
+BOOL OuArg(const WCHAR* Name, WCHAR* Out, int Max);
+BOOL OuHasArg(const WCHAR* Name);     /* the argument --name is there */
 
 
 #endif

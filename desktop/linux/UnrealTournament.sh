@@ -29,6 +29,10 @@
 #   maps/                 the install's compressed maps (.unr.uz, as the CDs and the bonus packs ship them) decompressed with the
 #                         engine's own "ucc decompress", once (the first start takes a minute or two for it)
 #   launcher.log          what the engine printed at its last start
+#
+# Under RecompLauncher (RECOMPLAUNCHER_DATA is set) all of this is in the folder it gives, and run/ is named game/, as the Windows
+# package names it; nothing is asked and no window is shown. OU_SETTINGS_ONLY=1 (AppRun --prepare, its setup step) builds the run
+# folder, decompresses the maps ("progress <0-1> <text>" lines on descriptor 3) and makes the settings, and stops before the game.
 # A file the player puts into run/ (a mod's package in run/System, a map in run/Maps) is a real file and stays.
 set -uo pipefail
 APP_NAME="Unreal Tournament"; APP_ID=UnrealTournament-469e
@@ -41,12 +45,16 @@ esac
 exe="ut-bin-$arch"; ucc="ucc-bin-$arch"
 state="${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID"; run="$state/run"; mapstore="$state/maps"
 cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_ID"; saved="$cfgdir/game-dir"
+rl=0
+if [[ -n "${RECOMPLAUNCHER_DATA:-}" ]]; then rl=1; state="$RECOMPLAUNCHER_DATA"; run="$state/game"; mapstore="$state/maps"; cfgdir="$state"; saved="$cfgdir/game-dir"; fi
+only="${OU_SETTINGS_ONLY:-0}"
 NL=$'\n'
 
 # ------------------------------------------------------------------ messages (as packaging/appimage/AppRun)
 interactive() { [[ -t 0 && -t 2 ]]; }                       # started from a terminal, not by a double-click
 say() {
   echo "$1" >&2
+  [[ $rl == 1 || $only == 1 ]] && return 0                  # (a launcher shows what is printed)
   interactive && return 0
   if command -v zenity >/dev/null 2>&1; then zenity --error --title="$APP_NAME" --no-wrap --text="$1" 2>/dev/null
   elif command -v kdialog >/dev/null 2>&1; then kdialog --title "$APP_NAME" --error "$1" 2>/dev/null
@@ -133,6 +141,7 @@ if [[ -z "$gamedir" ]]; then
   gamedir="$(resolve "$root/..")" || gamedir="$(resolve "$root")" || gamedir=""
   if [[ -z "$gamedir" && -f "$saved" ]]; then gamedir="$(resolve "$(head -1 "$saved")")" || gamedir=""; fi
 fi
+if [[ -z "$gamedir" && ( $rl == 1 || $only == 1 ) ]]; then say "Your Unreal Tournament was not found: choose its folder again."; exit 21; fi
 while [[ -z "$gamedir" ]]; do
   interactive || command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1 || {
     say "Your Unreal Tournament was not found.$NL${NL}Put its folder beside this one, named UnrealTournament:$NL$(dirname "$root")/UnrealTournament$NL${NL}or start with --game-dir=<your Unreal Tournament folder>."; exit 1; }
@@ -254,11 +263,13 @@ if [[ ${#uz_pending[@]} -gt 0 ]]; then
   total=${#uz_pending[@]}; n=0; failed=0
   echo "Decompressing $total maps of $gamedir into $mapstore (once) ..." >&2
   bar=0
-  if ! interactive && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v zenity >/dev/null 2>&1; then
+  if [[ $rl == 0 && $only == 0 ]] && ! interactive && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v zenity >/dev/null 2>&1; then
     exec 7> >(zenity --progress --title="$APP_NAME" --text="Decompressing the maps (once) ..." --percentage=0 --auto-close --no-cancel 2>/dev/null); bar=1
   fi
   for f in "${uz_pending[@]}"; do
     b="${f##*/}"; b="${b%.*}"; n=$((n + 1))
+    # (the last of AppRun's six steps)
+    [[ $only == 1 ]] && { awk -v n="$n" -v t="$total" 'BEGIN { printf "progress %.3f Decompressing the maps (%d of %d)\n", 0.835 + 0.155 * n / t, n, t }' >&3; } 2>/dev/null
     [[ -e "$engine/$b" ]] && rm -f "$engine/$b"
     # ucc writes the map into its own folder; -nohomedir: nothing goes to ~/.utpg
     ( cd "$engine" && "./$ucc" decompress "$f" -nohomedir ) >/dev/null 2>&1 < /dev/null
@@ -297,6 +308,9 @@ elif [[ "$(ini_get "$ini" Engine.Engine Console)" == UTPad.UTPadConsole ]]; then
 fi
 [[ -f "$userini" ]] || { cp "$root/$bindir/DefUser.ini" "$userini" && chmod 644 "$userini"; } || { say "Could not create $userini"; exit 1; }
 if [[ -n "$device" ]]; then for k in GameRenderDevice WindowedRenderDevice RenderDevice; do ini_set "$ini" Engine.Engine "$k" "$device"; done; fi
+
+if [[ $rl == 1 || $only == 1 ]]; then mkdir -p "$run/Save"; fi        # (where the engine saves: backups know the folder from the start)
+[[ $only == 1 ]] && exit 0                                  # (AppRun --prepare: everything is made, the game is not started)
 
 # ------------------------------------------------------------------ run
 cd "$engine" || exit 1
