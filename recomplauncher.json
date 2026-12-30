@@ -1,0 +1,139 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Unreal Tournament",
+  "repo": "ther34lgamers/UnrealTournament-EpicFail",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Unreal Tournament (1999) folder",
+      "help": "The one with System, Maps, Textures, Sounds and Music (CD, GOG or Steam). It's only read. On Linux the game keeps reading it, so leave it where it is.",
+      "role": "game",
+      "formats": [{ "type": "folder" }]
+    }
+  ],
+  "prepare": {
+    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage"],
+    "args": ["--prepare", "--game-dir={input:game}"],
+    "label": "OldUnreal's engine, this port's files and the compressed maps",
+    "done": ["{data}/setup-done.txt"],
+    "options": [
+      {
+        "id": "oldunreal_patch",
+        "label": "Download OldUnreal's 469e patch",
+        "note": "Required: it's the engine the game runs on, and only OldUnreal distributes it. About 101 MB on Windows and 72 MB on Linux from github.com/OldUnreal, once.",
+        "required": true,
+        "args": ["--download-patch", "--accept-oldunreal-license"],
+        "license": { "name": "OldUnreal's license", "url": "https://github.com/OldUnreal/UnrealTournamentPatches/blob/master/LICENSE.md" }
+      }
+    ]
+  },
+  "start": {
+    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage"],
+    "args": ["--game-dir={input:game}"],
+    "opens": "game"
+  },
+  "saves": ["{data}/game/Save", "{data}/game/System/User.ini"],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/game/System/UnrealTournament.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "help": "XOpenGL and XOpenGL EX need OpenGL 3.3. EX adds per-pixel lighting on players and weapons. OpenGL is the one for old graphics cards.",
+      "group": "Video",
+      "choices": [
+        {
+          "label": "XOpenGL",
+          "set": {
+            "Engine.Engine/GameRenderDevice": "XOpenGLDrv.XOpenGLRenderDevice",
+            "Engine.Engine/WindowedRenderDevice": "XOpenGLDrv.XOpenGLRenderDevice",
+            "Engine.Engine/RenderDevice": "XOpenGLDrv.XOpenGLRenderDevice"
+          }
+        },
+        {
+          "label": "XOpenGL EX",
+          "set": {
+            "Engine.Engine/GameRenderDevice": "XOpenGLDrvEX.XOpenGLRenderDevice",
+            "Engine.Engine/WindowedRenderDevice": "XOpenGLDrvEX.XOpenGLRenderDevice",
+            "Engine.Engine/RenderDevice": "XOpenGLDrvEX.XOpenGLRenderDevice"
+          }
+        },
+        {
+          "label": "OpenGL",
+          "set": {
+            "Engine.Engine/GameRenderDevice": "OpenGLDrv.OpenGLRenderDevice",
+            "Engine.Engine/WindowedRenderDevice": "OpenGLDrv.OpenGLRenderDevice",
+            "Engine.Engine/RenderDevice": "OpenGLDrv.OpenGLRenderDevice"
+          }
+        },
+        {
+          "label": "Vulkan",
+          "set": {
+            "Engine.Engine/GameRenderDevice": "VulkanDrv.VulkanRenderDevice",
+            "Engine.Engine/WindowedRenderDevice": "VulkanDrv.VulkanRenderDevice",
+            "Engine.Engine/RenderDevice": "VulkanDrv.VulkanRenderDevice"
+          }
+        }
+      ]
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-Aliasing",
+      "help": "Smoother edges, at a cost in frame rate. For the XOpenGL renderer.",
+      "group": "Video",
+      "when": { "Engine.Engine/GameRenderDevice": "XOpenGLDrv.XOpenGLRenderDevice" },
+      "choices": [
+        { "label": "Off", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseAA": "False" } },
+        { "label": "2x", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseAA": "True", "XOpenGLDrv.XOpenGLRenderDevice/NumAASamples": "2" } },
+        { "label": "4x", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseAA": "True", "XOpenGLDrv.XOpenGLRenderDevice/NumAASamples": "4" } },
+        { "label": "8x", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseAA": "True", "XOpenGLDrv.XOpenGLRenderDevice/NumAASamples": "8" } }
+      ]
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Stops tearing. Adaptive lets a late frame through instead of waiting. For the XOpenGL renderer.",
+      "group": "Video",
+      "when": { "Engine.Engine/GameRenderDevice": "XOpenGLDrv.XOpenGLRenderDevice" },
+      "choices": [
+        { "label": "Off", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseVSync": "Off" } },
+        { "label": "On", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseVSync": "On" } },
+        { "label": "Adaptive", "set": { "XOpenGLDrv.XOpenGLRenderDevice/UseVSync": "Adaptive" } }
+      ]
+    }
+  ],
+  "folders": {
+    "logs": [
+      { "path": "{data}/game/SystemARM64", "if": "{data}/game/SystemARM64" },
+      { "path": "{data}/game/System64", "if": "{data}/game/System64" },
+      { "path": "{data}/game/System" }
+    ],
+    "settings": [{ "path": "{data}/game/System" }],
+    "saves": [{ "path": "{data}/game/Save" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
+    { "id": "settings", "label": "Open Settings Folder", "open": "settings" },
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "exit_codes": {
+    "20": "The game isn't set up for this version yet. Set it up again on the game's page.",
+    "21": "It couldn't find your Unreal Tournament folder. Pick it again on the game's page."
+  },
+  "system": {
+    "windows": {
+      "minimum": { "os": "Windows 7 or newer", "gpu": "A graphics driver with OpenGL or Direct3D 9/11" }
+    },
+    "linux": {
+      "glibc": "2.17",
+      "graphics": { "opengl": "3.3" }
+    },
+    "notes": "Linux needs SDL2 and OpenAL, and for the setup curl or wget, tar and bzip2."
+  }
+}
