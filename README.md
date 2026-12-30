@@ -4,6 +4,8 @@ Unreal Tournament (1999) on OldUnreal's 469e patch, for Windows, Linux, macOS an
 
 You need your own copy of Unreal Tournament (1999). Nothing of the original is in this repository or in any download, and nothing of OldUnreal's either: they don't allow redistributing their patch, so the first start downloads it straight from OldUnreal's GitHub page, checks it against a pinned SHA-256 and sets it up. That needs an internet connection, once.
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 ## Downloads
 
 On the Releases page; `RELEASE_NOTES.md` has the notes of the latest release.
@@ -45,6 +47,10 @@ The first start downloads OldUnreal's 469e patch for macOS (about 94 MB), builds
 ### Android
 
 Android 10 or newer on 64-bit ARM, or an Intel or AMD Chromebook; OpenGL ES 3 for the GPU renderers. Install the APK, copy the original's `System`, `Maps`, `Textures`, `Sounds` and `Music` folders to the device (by default `/sdcard/UnrealTournament`), start the app and point it at the folder (**Choose folder...**; it asks for "All files access" so it can read it). The engine comes with the app.
+
+### RecompLauncher
+
+On Windows and Linux, [RecompLauncher](https://recomplauncher.com) can set the game up (`recomplauncher.json` in the packages). It asks for your UT folder, which is only read, and for a tick to download [OldUnreal's 469e patch](https://github.com/OldUnreal/UnrealTournamentPatches/releases/tag/v469e) under OldUnreal's license. The patch is required: OldUnreal is the only one who distributes it, so it comes straight from their GitHub page and is checked against the same pinned SHA-256. Settings, saves and logs are then in `recompdata/game` inside the launcher's folder for the game. On Windows the setup copies your game files there; on Linux the game keeps reading your UT folder, so leave it where it is. On Linux it needs the same packages as above.
 
 ### Updating
 
