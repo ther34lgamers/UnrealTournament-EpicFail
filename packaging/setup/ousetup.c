@@ -26,6 +26,7 @@ static int gSteps, gStepNo;
 static WCHAR gStepText[256];
 static volatile BOOL gCancelled;
 static HFONT gFont;
+static BOOL gLines;      /* OuPrepare: progress lines on standard output in place of the window */
 
 BOOL OuCancelled(void) { return gCancelled; }
 
@@ -47,6 +48,22 @@ static HWND Ctl(const WCHAR* Class, const WCHAR* Text, DWORD Style, int X, int Y
 	HWND C = CreateWindowExW(0, Class, Text, WS_CHILD | WS_VISIBLE | Style, X, Y, W, H, gWnd, (HMENU)(INT_PTR)Id, GetModuleHandleW(NULL), NULL);
 	if (gFont) SendMessageW(C, WM_SETFONT, (WPARAM)gFont, TRUE);
 	return C;
+}
+
+/* a line on standard output (Err: standard error), UTF-8 */
+static void Say(BOOL Err, const WCHAR* Text)
+{
+	char B[4200]; DWORD N; int L = WideCharToMultiByte(CP_UTF8, 0, Text, -1, B, sizeof(B) - 1, NULL, NULL); HANDLE H = GetStdHandle(Err ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+	if (L <= 0 || !H || H == INVALID_HANDLE_VALUE) return;
+	B[L - 1] = '\n'; WriteFile(H, B, L, &N, NULL);
+}
+static void SayProgress(int Percent, const WCHAR* Detail)
+{
+	static int Last = -1, LastStep = 0; int P; WCHAR B[600];
+	P = ((gStepNo > 0 ? gStepNo - 1 : 0) * 100 + Percent) * 10 / (gSteps > 0 ? gSteps : 1); if (P < 10) P = 10; if (P > 990) P = 990;
+	if (P < Last) P = Last;                       /* (never back: the checksum after a download counts from 0 again) */
+	if (P == Last && gStepNo == LastStep) return;
+	Last = P; LastStep = gStepNo; wsprintfW(B, L"progress 0.%03d %s%s%s%s", P, gStepText, Detail && *Detail ? L" (" : L"", Detail ? Detail : L"", Detail && *Detail ? L")" : L""); Say(FALSE, B);
 }
 
 void OuUiOpen(const WCHAR* Title)
@@ -81,6 +98,7 @@ static void ShowStep(void)
 void OuUiStep(const WCHAR* Text)
 {
 	gStepNo++; lstrcpynW(gStepText, Text, 256);
+	if (gLines) { SayProgress(0, NULL); return; }
 	if (!gWnd) return;
 	ShowStep(); SetWindowTextW(gDetail, L""); SendMessageW(gBar, PBM_SETPOS, 0, 0);
 	OuUiPump();
@@ -89,6 +107,7 @@ void OuUiProgress(int Percent, const WCHAR* Detail)
 {
 	static DWORD Last;
 	DWORD Now = GetTickCount();
+	if (gLines) { SayProgress(Percent < 0 ? 0 : Percent > 100 ? 100 : Percent, Detail); return; }
 	if (!gWnd) return;
 	if (Now - Last < 40 && Percent > 0 && Percent < 100) return;      /* 25 repaints a second are enough */
 	Last = Now;
@@ -179,6 +198,7 @@ int OuCountFiles(const WCHAR* Dir)
 	} while (FindNextFileW(H, &F));
 	FindClose(H); return N;
 }
+static BOOL gTooLong;      /* CopyRec left a file out: its path does not fit */
 static BOOL CopyRec(const WCHAR* From, const WCHAR* To, void (*Progress)(int, int), int* Done, int Total)
 {
 	WCHAR Pat[MAX_PATH], A[MAX_PATH], B[MAX_PATH]; WIN32_FIND_DATAW F; HANDLE H; BOOL Ok = TRUE;
@@ -186,7 +206,7 @@ static BOOL CopyRec(const WCHAR* From, const WCHAR* To, void (*Progress)(int, in
 	OuJoin(Pat, From, L"*"); if (!Pat[0] || (H = FindFirstFileW(Pat, &F)) == INVALID_HANDLE_VALUE) return TRUE;
 	do {
 		if (!lstrcmpW(F.cFileName, L".") || !lstrcmpW(F.cFileName, L"..")) continue;
-		OuJoin(A, From, F.cFileName); OuJoin(B, To, F.cFileName); if (!A[0] || !B[0]) { Ok = FALSE; continue; }
+		OuJoin(A, From, F.cFileName); OuJoin(B, To, F.cFileName); if (!A[0] || !B[0]) { Ok = FALSE; gTooLong = TRUE; continue; }
 		if (F.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (!CopyRec(A, B, Progress, Done, Total)) Ok = FALSE; }
 		else { if (!CopyOne(A, B)) Ok = FALSE; (*Done)++; if (Progress) Progress(*Done, Total); }
 		if (gCancelled) { Ok = FALSE; break; }
@@ -753,6 +773,150 @@ static BOOL EnsureOnce(const OuGame* G, WCHAR* Target)
 	}
 	OuUiClose();
 	return TRUE;
+}
+
+/* ================================================================== under RecompLauncher (ousetup.h) */
+BOOL OuLauncherData(WCHAR* Out)
+{
+	DWORD N = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", Out, MAX_PATH);
+	return N > 0 && N < MAX_PATH;
+}
+BOOL OuArg(const WCHAR* Name, WCHAR* Out, int Max)
+{
+	int N = 0, I, L = lstrlenW(Name); BOOL Ok = FALSE; WCHAR** A = CommandLineToArgvW(GetCommandLineW(), &N);
+	for (I = 1; A && I < N && !Ok; I++)
+		if (!wcsncmp(A[I], Name, L) && A[I][L] && lstrlenW(A[I] + L) < Max) { lstrcpyW(Out, A[I] + L); Ok = TRUE; }
+	if (A) LocalFree(A);
+	return Ok;
+}
+BOOL OuHasArg(const WCHAR* Name)
+{
+	int N = 0, I; BOOL Ok = FALSE; WCHAR** A = CommandLineToArgvW(GetCommandLineW(), &N);
+	for (I = 1; A && I < N; I++) if (!lstrcmpW(A[I], Name)) Ok = TRUE;
+	if (A) LocalFree(A);
+	return Ok;
+}
+static void WantOf(const OuGame* G, char* Want /* 600 */, char* Id /* 300 */)
+{
+	char Eng[300];
+	wsprintfA(Want, "%s %s", Narrow(G->Engine->Key, Eng, sizeof(Eng)), G->Engine->Sha256); Narrow(G->PayloadId, Id, 300);
+}
+/* the player's files the game needs, From -> To: the data folders, and of System only packages and their text (as the Linux package's view) */
+static BOOL CopyPlayer(const WCHAR* From, const WCHAR* To)
+{
+	static const WCHAR* Dirs[] = { L"Maps", L"Music", L"Sounds", L"Textures", L"HDTextures", L"Help" };
+	static const WCHAR* Exts[] = { L"*.u", L"*.int", L"*.det", L"*.est", L"*.frt", L"*.itt", L"*.rut", L"*.utx", L"*.uax", L"*.umx", L"*.usx" };
+	WCHAR A[MAX_PATH], B[MAX_PATH], P[MAX_PATH], S[MAX_PATH], D[MAX_PATH]; int I, Done = 0, Total = 0; WIN32_FIND_DATAW F; HANDLE H;
+	for (I = 0; I < 6; I++) { OuJoin(A, From, Dirs[I]); if (A[0]) Total += OuCountFiles(A); }
+	for (I = 0; I < 6; I++)
+	{
+		OuJoin(A, From, Dirs[I]); OuJoin(B, To, Dirs[I]); if (!A[0] || !B[0]) return FALSE;
+		if (OuExists(From, Dirs[I]) && !CopyRec(A, B, CopyProgress, &Done, Total)) return FALSE;
+	}
+	OuJoin(A, From, L"System"); OuJoin(B, To, L"System"); if (!A[0] || !B[0] || !OuMakeDirs(B)) return FALSE;
+	for (I = 0; I < (int)(sizeof(Exts) / sizeof(Exts[0])); I++)
+	{
+		OuJoin(P, A, Exts[I]); if (!P[0] || (H = FindFirstFileW(P, &F)) == INVALID_HANDLE_VALUE) continue;
+		do {
+			if (F.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+			OuJoin(S, A, F.cFileName); OuJoin(D, B, F.cFileName);
+			if (!S[0] || !D[0] || !CopyOne(S, D)) { FindClose(H); return FALSE; }
+		} while (FindNextFileW(H, &F));
+		FindClose(H);
+	}
+	return TRUE;
+}
+/* the retail game's texts in System that the patch has newer ones of in SystemLocalized: the engine would take the old ones (OldUnreal's installer
+ * deletes them too) */
+static void DropOldTexts(const WCHAR* Target)
+{
+	WCHAR Loc[MAX_PATH], Sys[MAX_PATH], P[MAX_PATH]; WIN32_FIND_DATAW F; HANDLE H;
+	OuJoin(Loc, Target, L"SystemLocalized\\int"); OuJoin(Sys, Target, L"System"); if (!Loc[0] || !Sys[0]) return;
+	OuJoin(P, Loc, L"*.int"); if (!P[0] || (H = FindFirstFileW(P, &F)) == INVALID_HANDLE_VALUE) return;
+	do { OuJoin(P, Sys, F.cFileName); if (P[0]) DeleteFileW(P); } while (FindNextFileW(H, &F));
+	FindClose(H);
+}
+/* two spellings of one folder count as one: a trailing backslash, upper and lower case */
+static BOOL SameFolder(const char* A, const char* B)
+{
+	int La = lstrlenA(A), Lb = lstrlenA(B);
+	while (La > 3 && A[La - 1] == '\\') La--; while (Lb > 3 && B[Lb - 1] == '\\') Lb--;
+	return La == Lb && !_strnicmp(A, B, La);
+}
+static int PrepareFailed(const WCHAR* Text) { Say(TRUE, gTooLong ? L"This folder's path is too long: move the game to a shorter one." : Text); return 1; }
+
+int OuPrepare(const OuGame* G, void (*Finish)(const WCHAR* Target))
+{
+	WCHAR Self[MAX_PATH], Data[MAX_PATH], Target[MAX_PATH], Stamp[MAX_PATH], DoneFile[MAX_PATH], Payload[MAX_PATH], Game[MAX_PATH], Cache[MAX_PATH], Zip[MAX_PATH], Err[512] = L"", Msg[1400];
+	char Have[600], Cur[600], Want[600], Id[300], Copy[MAX_PATH * 3] = "", From[MAX_PATH * 3] = "", S[2600]; BOOL HasGame, NeedEngine, NeedPayload;
+	gLines = TRUE; Say(FALSE, L"progress 0.01 Checking what is set up");
+	if (!OuSelfDir(Self) || !OuLauncherData(Data)) return PrepareFailed(L"--prepare is RecompLauncher's setup step: it needs the folder to set up in (RECOMPLAUNCHER_DATA).");
+	OuJoin(Target, Data, L"game"); OuJoin(DoneFile, Data, L"setup-done.txt"); OuJoin(Payload, Self, G->PayloadDir);
+	OuJoin(Cache, Data, L"cache"); if (Cache[0]) OuJoin(Zip, Cache, G->Engine->File); else Zip[0] = 0;
+	if (Target[0]) OuJoin(Stamp, Target, G->StampFile); else Stamp[0] = 0;
+	if (!Stamp[0] || !Zip[0] || !DoneFile[0] || !Payload[0]) return PrepareFailed(L"This folder's path is too long: move the game to a shorter one.");
+	HasGame = OuArg(L"--game-dir=", Game, MAX_PATH);
+	if (HasGame && !G->IsGameFolder(Game))
+	{
+		wsprintfW(Msg, L"wrong-input game That folder is not %s. Choose %s.", G->AppName, G->GameHint); Say(FALSE, Msg);
+		return PrepareFailed(Msg + 17);
+	}
+
+	/* ---- what is installed */
+	WantOf(G, Want, Id); if (HasGame) Narrow(Game, From, sizeof(From));
+	NeedEngine = !(StampValue(Stamp, "engine", Have, sizeof(Have)) && !lstrcmpA(Have, Want) && StampValue(Stamp, "copy", Copy, sizeof(Copy)) && (!HasGame || SameFolder(Copy, From)));
+	NeedPayload = NeedEngine || !(StampValue(Stamp, "port", Cur, sizeof(Cur)) && !lstrcmpA(Cur, Id));
+	if (NeedPayload)
+	{
+		if (!OuExists(Self, G->PayloadDir)) return PrepareFailed(L"The port's files (the folder next to this program) were not found: install the game again.");
+		if (NeedEngine)
+		{
+			if (!HasGame) return PrepareFailed(L"The game folder is needed: choose it and set the game up again.");
+			if (!OuHasArg(L"--download-patch") || !OuHasArg(L"--accept-oldunreal-license"))
+			{
+				wsprintfW(Msg, L"%s is needed, and only OldUnreal distributes it: tick its download in the setup (--download-patch --accept-oldunreal-license).", G->EngineWhat);
+				return PrepareFailed(Msg);
+			}
+		}
+		DeleteFileW(DoneFile);
+		if (NeedEngine) DeleteFileW(Stamp);                 /* a setup that is cut short starts over */
+		OuUiSteps((NeedEngine ? 5 : 2) + G->FinishSteps);
+		if (NeedEngine)
+		{
+			wsprintfW(Msg, L"Downloading %s", G->EngineWhat); OuUiStep(Msg);
+			if (!OuMakeDirs(Cache) || !OuDownload(G->Engine, Zip, Err)) return PrepareFailed(Err[0] ? Err : L"The download failed.");
+			OuUiStep(L"Copying your game's files");
+			if (!OuMakeDirs(Target) || !CopyPlayer(Game, Target)) return PrepareFailed(L"Could not copy your game's files (is the disk full?).");
+			wsprintfW(Msg, L"Unpacking %s", G->EngineWhat); OuUiStep(Msg);
+			if (!OuUnzip(Zip, Target, G->Map, G->MapUser, Err)) return PrepareFailed(Err);
+			OuRemoveTree(Cache); DropOldTexts(Target);
+		}
+		OuUiStep(L"Adding this port's files");
+		if (!OuCopyTree(Payload, Target, CopyProgress)) return PrepareFailed(L"Could not copy the port's files (is the game still running, or the disk full?).");
+		OuUiStep(L"Changing the engine files the port needs changed");
+		if (G->Patch && !G->Patch(Target, Err)) return PrepareFailed(Err[0] ? Err : L"The patch step failed.");
+		wsprintfA(S, "This folder was set up by the OldUnreal port's setup step.\r\nengine: %s\r\nport: %s\r\n", Want, Id);
+		lstrcatA(S, "copy: "); lstrcatA(S, NeedEngine ? From : Copy);
+		if (!OuWriteText(Stamp, S)) return PrepareFailed(L"Could not write into the game's folder (is the disk full?).");
+	}
+	else if (G->FinishSteps) OuUiSteps(G->FinishSteps);
+	if (Finish) Finish(Target);
+	if (!OuWriteText(DoneFile, Id)) return PrepareFailed(L"Could not write into the game's folder (is the disk full?).");
+	Say(FALSE, NeedPayload ? L"progress 1 Ready to play" : L"progress 1 Already built");
+	return 0;
+}
+
+BOOL OuPrepared(const OuGame* G, WCHAR* Target)
+{
+	WCHAR Data[MAX_PATH], Stamp[MAX_PATH]; char Have[600], Want[600], Id[300];
+	if (OuLauncherData(Data))
+	{
+		OuJoin(Target, Data, L"game"); if (Target[0]) OuJoin(Stamp, Target, G->StampFile); else Stamp[0] = 0;
+		WantOf(G, Want, Id);
+		if (Stamp[0] && StampValue(Stamp, "engine", Have, sizeof(Have)) && !lstrcmpA(Have, Want) && StampValue(Stamp, "port", Have, sizeof(Have)) && !lstrcmpA(Have, Id)) return TRUE;
+	}
+	Say(TRUE, L"The game is not set up yet, or was updated. Set it up in RecompLauncher (Easy Setup).");
+	return FALSE;
 }
 
 /* OU_SETUP_ONLY=1 (the private full packages are made from what this sets up: scripts/make-full-packages.sh): stop once the engine is in place */

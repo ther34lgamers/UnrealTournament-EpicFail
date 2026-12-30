@@ -11,6 +11,7 @@
 #   ou_ui_step <text>                  begin the next step
 #   ou_ui_progress <percent> [detail]  progress of the current step (0-100)
 #   ou_ui_close                        end the display
+#   OU_UI_LINES=1 (AppRun --prepare): no window; "progress <0-1> <text>" lines on standard output, over all steps, as RecompLauncher reads them
 #   ou_download <key> <cache dir>      download the manifest's <key> into <cache dir>, resumable, SHA-256 checked; sets OU_ARCHIVE
 #   ou_extract <key> <archive> <dest> [--exclude=PATTERN ...]    unpack a tar.bz2 (progress by entry); dest is created
 #   ou_manifest <key>                  sets OU_FILE OU_SHA OU_SIZE OU_ENTRIES OU_URL; false when the key is unknown
@@ -28,7 +29,8 @@ OU_UI=none; OU_STEPS=0; OU_STEP=0; OU_STEP_TEXT=""; OU_LASTPCT=-1; OU_LASTLINE="
 ou_interactive() { [[ -t 2 ]]; }
 ou_ui_open() {
   OU_UI=none
-  if [[ "${OU_NO_GUI:-0}" != 1 && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v zenity >/dev/null 2>&1 && ! ou_interactive; then
+  if [[ "${OU_UI_LINES:-0}" == 1 ]]; then OU_UI=lines
+  elif [[ "${OU_NO_GUI:-0}" != 1 && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v zenity >/dev/null 2>&1 && ! ou_interactive; then
     # zenity's --progress reads "NN" (percent) and "# text" lines from its standard input
     exec {OU_FD}> >(zenity --progress --title="${1:-$APP_NAME}" --text="Starting ..." --percentage=0 --no-cancel --width=480 2>/dev/null)
     OU_UI=zenity
@@ -38,11 +40,15 @@ ou_ui_open() {
 }
 ou_ui_steps() { OU_STEPS="$1"; OU_STEP=0; }
 _ou_label() { local l="$OU_STEP_TEXT"; [[ $OU_STEPS -gt 0 ]] && l="Step $OU_STEP of $OU_STEPS: $l"; printf '%s' "$l"; }
+_ou_line() {   # <percent of the current step> <text>: a progress line for a launcher
+  printf 'progress %s %s\n' "$(awk -v s="$OU_STEP" -v n="$OU_STEPS" -v p="$1" 'BEGIN { f = (s - 1 + p / 100) / (n > 0 ? n : 1); if (f < 0.01) f = 0.01; if (f > 0.99) f = 0.99; printf "%.3f", f }')" "$2"
+}
 ou_ui_step() {
   OU_STEP=$((OU_STEP + 1)); OU_STEP_TEXT="$1"; OU_LASTPCT=-1
   case "$OU_UI" in
     zenity) { echo "0"; echo "# $(_ou_label)"; } >&"$OU_FD" 2>/dev/null ;;
     tty) printf '\n%s\n' "$(_ou_label)" >&2 ;;
+    lines) _ou_line 0 "$OU_STEP_TEXT" ;;
     *) echo "$(_ou_label)" >&2 ;;
   esac
 }
@@ -55,6 +61,7 @@ ou_ui_progress() {   # <percent> [detail]
       local n=$((pct * 30 / 100)) bar=""
       bar="$(printf '%*s' "$n" '' | tr ' ' '#')$(printf '%*s' $((30 - n)) '' | tr ' ' '.')"
       printf '\r  [%s] %3d%%  %s\033[K' "$bar" "$pct" "$detail" >&2 ;;
+    lines) [[ $pct -eq $OU_LASTPCT ]] || _ou_line "$pct" "$OU_STEP_TEXT${detail:+ ($detail)}" ;;
     *) [[ $pct -ne $OU_LASTPCT && $((pct % 10)) -eq 0 ]] && echo "  $pct% $detail" >&2 ;;
   esac
   OU_LASTPCT=$pct

@@ -25,6 +25,7 @@
 #                                           and the xwin CRT/SDK): turns the gamepad on in System\UnrealTournament.ini,
 #                                           decompresses maps that are only there as .unr.uz, starts System\UnrealTournament.exe
 #   README-469e-Gamepad.txt, UTRelease.txt
+# recomplauncher.json (RecompLauncher's profile) is at the top of all three zips and of the AppImages.
 # XOpenGLDrv.so / .dll in all three is the build with the material shading (scripts/build-xopengl.sh: 469e's SDK source with
 # tools/patch_xopengl.py, as in NAB RePumped's packages; it shades the normal maps of an HD pack, docs/HD_TEXTURES.md)
 # in place of 469e's file, when build/native/<platform>/XOpenGLDrv.so|dll is there; --stock-xopengl keeps 469e's own.
@@ -128,6 +129,7 @@ windows_package() {
   install -m 644 "$repo/build/ut/System/UTPad.u" "$repo/build/ut/System/UTPad.int" "$dll" "$pl/System/"
   install -m 755 "$exe" "$top/Unreal Tournament.exe"
   sed 's/\r*$/\r/' "$GAME_FOLDER/desktop/README-Windows.txt" > "$top/README.txt"
+  install -m 644 "$GAME_FOLDER/recomplauncher.json" "$top/recomplauncher.json"
   local xgl; xopengl windows-x86 "$pl/System/XOpenGLDrv.dll"; xopenglex windows-x86 "$pl/System" "$pl/System"
   printf 'Unreal Tournament 469e for Windows (32-bit x86)\r\ntag: %s\r\ncommit: %s\r\nXOpenGLDrv.dll: %s\r\nEngine: OldUnreal 469e, downloaded at the first start (no OldUnreal file is in this package)\r\n' "$tag" "$commit" "$xgl" > "$top/UTRelease.txt"
   local n_pl; n_pl="$(find "$pl" -type f | wc -l)"
@@ -182,7 +184,7 @@ PY
   n_all="$(find "$top" \( -type f -o -type l \) | wc -l)"
   [[ $n_all == 10 ]] || { echo "$p: $n_all files in the payload, 10 expected" >&2; exit 1; }
   "$repo/scripts/make-linux-package.sh" --game ut --arch "${p#linux-}" --payload "$top" --top UnrealTournament-469e --start UnrealTournament.sh \
-    --desktop "Unreal Tournament.desktop" --id "$tag $commit" --out "$out/$name.zip" --readme "$stage/README.txt"
+    --desktop "Unreal Tournament.desktop" --id "$tag $commit" --out "$out/$name.zip" --readme "$stage/README.txt" --extra "$GAME_FOLDER/recomplauncher.json"
   find "$stage" -depth -delete
   made+=("$out/$name.zip")
 done

@@ -29,6 +29,7 @@
 #        game.conf       packaging/appimage/<game>.conf: the game's name, its launcher, the game files to look for
 #        game/           the port's own files (the payload), unchanged
 #        setup/          the download library and the pinned downloads (oldunreal.manifest)
+#        recomplauncher.json    RecompLauncher's profile, when the zip has one beside its start script
 #        <id>.desktop, <id>.png, .DirIcon    the menu entry and icon (the icon is the Android app's launcher icon)
 #   3. pack the AppDir into a squashfs image (zstd; root-owned files; the files' times as they are in the zip) and append it to
 #      the runtime: the result is the .AppImage, made executable.
@@ -72,6 +73,7 @@ for input in "$@"; do
   app="$work/AppDir"; mkdir -p "$app"
   cp -a "$appsrc/." "$app/"
   [[ -f "$app/AppRun" && -f "$app/game.conf" && -d "$app/game" ]] || { echo "$input: the package's app folder is incomplete" >&2; exit 1; }
+  [[ ! -f "$appsrc/../recomplauncher.json" ]] || install -m 644 "$appsrc/../recomplauncher.json" "$app/recomplauncher.json"
   # the icon: one the package carries (APPIMAGE_PACKAGE_ICON: DS9's, made from the game's DS9.exe when the package is built),
   # else one of this repository (APPIMAGE_ICON)
   icon=""; [[ -n "${APPIMAGE_PACKAGE_ICON:-}" ]] && icon="$app/game/$APPIMAGE_PACKAGE_ICON"

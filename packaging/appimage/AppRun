@@ -8,6 +8,13 @@
 #   ./<Game>.AppImage --where                    print the folders in use (game files, settings) and stop
 #   ./<Game>.AppImage --help
 #   (game.conf may add tools, e.g. Unreal Gold's --make-materials)
+#   ./<Game>.AppImage --prepare --game-dir=DIR --download-patch --accept-oldunreal-license
+#                                                set up without a window or a question and stop, "progress <0-1> <text>" lines on standard
+#                                                output (RecompLauncher's setup step, recomplauncher.json). OldUnreal's patch is downloaded
+#                                                only with both flags: the player's tick in the launcher gives them
+#
+# Under RecompLauncher (RECOMPLAUNCHER_DATA is set) everything this script keeps in ~/.local/share/<APP_ID> and ~/.config/<APP_ID> is in
+# that folder instead, and Play never sets up or downloads: only --prepare does, which the launcher runs.
 #
 # Why there is more to it than "run the launcher": the AppImage's contents are a read-only squashfs mounted at a new
 # /tmp/.mount_* path on every start, while the engines (OldUnreal 469e, 227k) write their settings, logs, saved games and mod
@@ -47,6 +54,10 @@ self="${OU_SELF:-${APPIMAGE:-$here}}"                      # the .AppImage file 
 pkg="$state/package"                                        # OldUnreal's engine with our files over it (made below, once)
 embedded=0
 if [[ -f "$here/package/.ou-stamp" ]]; then pkg="$here/package"; embedded=1; fi      # a private full package (scripts/make-full-packages.sh): the engine is inside
+rl=0                                                        # RecompLauncher: one data folder, the one it gives
+if [[ -n "${RECOMPLAUNCHER_DATA:-}" ]]; then rl=1; state="$RECOMPLAUNCHER_DATA"; view="$state/${RL_VIEW:-game}"; cfgdir="$state"; saved="$cfgdir/game-dir"; [[ $embedded == 1 ]] || pkg="$state/package"; fi
+prepare=0; for a in "$@"; do [[ "$a" == --prepare ]] && prepare=1; done
+done_file="$state/setup-done.txt"                           # written last by --prepare (recomplauncher.json, prepare.done)
 # shellcheck source=/dev/null
 source "$here/setup/ou-setup.sh"
 
@@ -54,6 +65,7 @@ source "$here/setup/ou-setup.sh"
 interactive() { [[ -t 0 && -t 2 ]]; }                       # started from a terminal, not by a double-click
 say() {   # an error the player sees however the game was started
   echo "$1" >&2
+  [[ $prepare == 1 || $rl == 1 ]] && return 0                # (a launcher shows what is printed)
   interactive && return 0
   if command -v zenity >/dev/null 2>&1; then zenity --error --title="$APP_NAME" --no-wrap --text="$1" 2>/dev/null
   elif command -v kdialog >/dev/null 2>&1; then kdialog --title "$APP_NAME" --error "$1" 2>/dev/null
@@ -79,12 +91,15 @@ pick_folder() {   # prints the chosen folder; fails when cancelled or when there
 }
 
 # ------------------------------------------------------------------ arguments meant for this script
-explicit=""; choose=0; where=0; tool=""; args=()
+explicit=""; fetch=0; accept=0; choose=0; where=0; tool=""; args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --game-dir=*) explicit="${1#*=}" ;;
     --game-dir) explicit="${2:-}"; shift ;;
     --choose-game-dir) choose=1 ;;
+    --prepare) ;;                                           # (read above)
+    --download-patch) fetch=1 ;;
+    --accept-oldunreal-license) accept=1 ;;
     --where) where=1 ;;
     -h|--help)
       me="$(basename "$self")"
@@ -93,6 +108,7 @@ while [[ $# -gt 0 ]]; do
       echo "  ./$me --game-dir=DIR [...]      use the game files in DIR and remember that folder"
       echo "  ./$me --choose-game-dir [...]   forget the remembered folder and ask again"
       echo "  ./$me --where                   print the folders in use"
+      echo "  ./$me --prepare --game-dir=DIR --download-patch --accept-oldunreal-license   set up without a window, and stop"
       for t in "${TOOLS[@]}"; do echo "  ./$me --${t%%:*}    runs ${t#*:} (in a terminal)"; done
       echo "Game files ($DATA_HINT): the AppImage's own folder, else the remembered one, else it asks."
       echo "Settings, logs and saves: $view"; exit 0 ;;
@@ -110,7 +126,8 @@ gamedir=""
 remember() { mkdir -p "$cfgdir" && printf '%s\n' "$1" > "$saved"; }
 if [[ -n "$explicit" ]]; then
   explicit="$(cd "$explicit" 2>/dev/null && pwd)" && game_data_ok "$explicit" ||
-    { say "$APP_NAME's game files were not found in the folder given with --game-dir.$NL$NL$DATA_HELP"; exit 1; }
+    { [[ $prepare == 1 ]] && echo "wrong-input game That folder does not have $APP_NAME's files. Choose the one with $DATA_HINT."
+      say "$APP_NAME's game files were not found in the folder given with --game-dir.$NL$NL$DATA_HELP"; [[ $rl == 1 ]] && exit 21; exit 1; }
   gamedir="$explicit"; remember "$gamedir"
 fi
 [[ $choose == 1 ]] && rm -f "$saved"
@@ -121,6 +138,7 @@ if [[ -z "$gamedir" ]]; then
   elif [[ $choose == 0 && -f "$saved" ]] && d="$(head -1 "$saved")" && game_data_ok "$d"; then gamedir="$d"
   fi
 fi
+if [[ -z "$gamedir" && ( $prepare == 1 || $rl == 1 ) ]]; then echo "No game folder: choose the one with $DATA_HINT (--game-dir=DIR)." >&2; exit 21; fi
 while [[ -z "$gamedir" ]]; do
   # the initial setup: nothing next to the AppImage and nothing remembered (or no longer there): ask for the folder
   interactive || command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1 || {
@@ -143,7 +161,9 @@ fi
 mkdir -p "$view" || { say "Could not create $view"; exit 1; }
 # one start at a time: two would rebuild the same view under each other (the lock is held until the game quits)
 if command -v flock >/dev/null 2>&1; then
-  exec 9>"$state/.lock"; flock -n 9 || { say "$APP_NAME is already running."; exit 1; }
+  exec 9>"$state/.lock"; flock -n 9 || {
+    if [[ $prepare == 1 ]]; then say "$APP_NAME is running, or an earlier setup is still finishing its download. Close it, or try again in a minute."
+    else say "$APP_NAME is already running."; fi; exit 1; }
 fi
 
 # ------------------------------------------------------------------ 1b. the engine (OldUnreal's patch), once
@@ -153,19 +173,40 @@ fi
 ou_plan || { say "$APP_NAME has no engine for this computer ($(uname -m))."; exit 1; }
 ou_manifest "$OU_KEY" || { say "setup: unknown download $OU_KEY"; exit 1; }
 want="$OU_KEY $OU_SHA $(cat "$payload/.payload-id" 2>/dev/null)"
+[[ $prepare == 1 ]] && { OU_UI_LINES=1; echo "progress 0.01 Checking what is set up"; }
+built=0
 if [[ $embedded == 0 && "$(cat "$pkg/.ou-stamp" 2>/dev/null)" != "$want" ]]; then
-  if miss="$(ou_have_tools)"; then :; else
+  built=1
+  if [[ $rl == 1 && $prepare == 0 ]]; then
+    say "$APP_NAME is not set up yet, or was updated. Set it up in RecompLauncher (Easy Setup)."; exit 20
+  fi
+  # --prepare: an engine that is set up already only gets this package's newer files; else the download needs the player's yes
+  relay=0
+  if [[ $prepare == 1 ]]; then
+    if [[ "$(cat "$pkg/.ou-stamp" 2>/dev/null)" == "$OU_KEY $OU_SHA "* ]]; then relay=1
+    elif [[ $fetch == 0 || $accept == 0 ]]; then
+      echo "OldUnreal's $OU_WHAT is needed, and only OldUnreal distributes it: tick its download in the setup (--download-patch --accept-oldunreal-license)." >&2; exit 1
+    fi
+  fi
+  if miss="$(ou_have_tools)"; then :; elif [[ $prepare == 1 ]]; then
+    echo "Setting up $APP_NAME needs these tools: $miss. Install them and set the game up again." >&2; exit 1
+  else
     say "$APP_NAME's first start downloads OldUnreal's engine and needs these tools: $miss$NL${NL}Install them (for example: sudo apt install curl bzip2) and start again."; exit 1
   fi
-  [[ "${OU_ASSUME_YES:-0}" == 1 ]] || ask_yes "$APP_NAME's first start sets up the engine:$NL$NL  - downloads OldUnreal's $OU_WHAT from github.com/OldUnreal (about $(( OU_SIZE / 1048576 )) MB; checked against its published checksum)$NL  - adds this port's files and changes what the port needs changed$NL  - removes what is not needed again afterwards$NL${NL}Your game files are only read. Continue?" || exit 1
-  new="$state/package.new"; cache="$state/download"
-  rm -rf "$new"; mkdir -p "$new"
+  [[ "${OU_ASSUME_YES:-0}" == 1 || $prepare == 1 ]] || ask_yes "$APP_NAME's first start sets up the engine:$NL$NL  - downloads OldUnreal's $OU_WHAT from github.com/OldUnreal (about $(( OU_SIZE / 1048576 )) MB; checked against its published checksum)$NL  - adds this port's files and changes what the port needs changed$NL  - removes what is not needed again afterwards$NL${NL}Your game files are only read. Continue?" || exit 1
+  new="$state/package.new"; cache="$state/download"; [[ $rl == 1 ]] && cache="$state/cache"
+  rm -f "$done_file"; rm -rf "$new"; mkdir -p "$new"
   ou_into="$new"; [[ -n "${OU_DEST:-}" ]] && { ou_into="$new/$OU_DEST"; mkdir -p "$ou_into"; }      # OU_DEST (game.conf): where in the package the engine goes
-  ou_ui_open "$APP_NAME: setting up"; ou_ui_steps 5
+  ou_ui_open "$APP_NAME: setting up"; ou_ui_steps $(( 5 + (prepare == 1 ? ${SETTINGS_STEPS:-0} : 0) ))      # (SETTINGS_STEPS: the steps the game's launcher shows itself at the end of --prepare)
+  if [[ $relay == 1 ]]; then
+    ou_ui_step "Copying the engine that is set up"; ou_ui_step "Copying the engine that is set up"
+    cp -a "$pkg/." "$new/" || { say "Could not copy the engine (is the disk full?)."; rm -rf "$new"; exit 1; }
+  else
   ou_ui_step "Downloading OldUnreal's $OU_WHAT"
   ou_download "$OU_KEY" "$cache" || { ou_ui_close; say "The download failed. Check the internet connection and start again.$NL${NL}It continues where it stopped."; rm -rf "$new"; exit 1; }
   ou_ui_step "Unpacking"
   ou_extract "$OU_KEY" "$OU_ARCHIVE" "$ou_into" "${OU_TAR[@]}" || { ou_ui_close; say "Could not unpack the download."; rm -rf "$new" "$cache"; exit 1; }
+  fi
   ou_ui_step "Adding this port's files"
   ( cd "$payload" && find . -mindepth 1 -type d -exec mkdir -p "$new/{}" \; && find . -type f -not -name .payload-id -exec cp -pf {} "$new/{}" \; ) || { ou_ui_close; say "Could not copy the port's files into $new"; rm -rf "$new"; exit 1; }
   ou_ui_progress 100 ""
@@ -229,6 +270,7 @@ done
 
 # c) first start of the view: carry the settings and saved games of a zip install in the game folder over, once
 if [[ $first == 1 ]]; then
+  [[ $rl == 1 ]] && MIGRATE=()                              # (the launcher's own copy starts fresh)
   for m in "${MIGRATE[@]}"; do
     for f in "$gamedir"/$m; do
       [[ -e "$f" && ! -L "$f" ]] || continue
@@ -238,6 +280,18 @@ if [[ $first == 1 ]]; then
     done
   done
   printf 'game files: %s\n' "$gamedir" > "$state/.view"
+fi
+
+# --prepare ends here: the launcher makes the settings file (a launcher may write settings into it), then the line that says it is all there
+if [[ $prepare == 1 ]]; then
+  if [[ "${SETTINGS_ONLY:-0}" == 1 ]]; then               # (game.conf: this game's launcher knows OU_SETTINGS_ONLY)
+    declare -F before_launch >/dev/null && before_launch
+    # (its progress lines come on descriptor 3; it says itself what went wrong, as the last line)
+    OU_SETTINGS_ONLY=1 "$view/$LAUNCHER" 3>&1 >&2 || exit 1
+  fi
+  printf '%s\n' "$want" > "$done_file" || exit 1
+  if [[ $built == 1 ]]; then echo "progress 1 Ready to play"; else echo "progress 1 Already built"; fi
+  exit 0
 fi
 
 # ------------------------------------------------------------------ 3. run

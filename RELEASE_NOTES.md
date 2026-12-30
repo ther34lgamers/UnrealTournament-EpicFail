@@ -1,3 +1,7 @@
+## Changes
+
+- **RecompLauncher (Windows and Linux):** [RecompLauncher](https://recomplauncher.com) can now set the game up and start it. Pick your Unreal Tournament folder and tick the download of OldUnreal's 469e patch, which is required and comes straight from OldUnreal. Your game folder is only read; settings, saves and logs stay in the launcher's folder for the game. The renderer, anti-aliasing and V-Sync can be set in the launcher. This is a separate copy: it doesn't take over settings or saves from a game you set up without the launcher. Without it, the Windows and Linux packages work as before.
+
 ## Requirements
 
 - Your own **Unreal Tournament** (CD, GOG or Steam; Game of the Year edition or the original): the folder with System, Maps, Textures, Sounds and Music. No download contains game files or any of OldUnreal's files: the first start downloads OldUnreal's 469e patch from OldUnreal (an internet connection, once).

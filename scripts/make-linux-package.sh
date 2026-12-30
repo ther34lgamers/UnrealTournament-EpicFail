@@ -11,7 +11,7 @@
 #
 # The zip:
 #   <top>/<start>.sh, <desktop>      what the player starts (the script runs app/AppRun; the .desktop file starts the script)
-#   <top>/README.txt, <extra files>  the player's instructions, licenses
+#   <top>/README.txt, <extra files>  the player's instructions, licenses; recomplauncher.json (--extra; the AppImage carries it too)
 #   <top>/app/AppRun, game.conf, game.id, setup/{ou-setup.sh,oldunreal.manifest}, game/ (the payload, .ou-arch, .payload-id)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; repo="$(cd "$here/.." && pwd)"
