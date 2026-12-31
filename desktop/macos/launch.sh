@@ -12,19 +12,33 @@
 # (.unr.uz) are decompressed there once with the app's UCC. A player who copied the data into UT469e by hand is not asked.
 #
 #   open "Unreal Tournament.app" --args --choose-game-dir     forget the remembered folder and ask again
+#   ... --game-dir=DIR                                        use the game files in DIR (and remember that folder)
 # Every other argument goes to the engine.
 #
 # Each start also makes sure the settings use the gamepad (Console=UTPad.UTPadConsole, Engine.Engine) and leave the joystick
 # to it (UseJoystick=False), as the Linux and Windows packages do.
+#
+# Under RecompLauncher (RECOMPLAUNCHER_DATA is set) all of this is in the folder it gives: <folder>/game, as on Windows and Linux.
+# The engine finds its folder from HOME, so it gets HOME=<folder>/home, where Library/Application Support/UT469e is a link to
+# <folder>/game. Nothing is asked: without a game folder it ends with 21. OU_PREPARE=1 (the setup app's --prepare) does everything
+# but start the engine, with progress lines on standard output.
 contents="$(cd "$(dirname "$0")/.." && pwd)"
 appdir="$(dirname "$(dirname "$contents")")"   # the folder the app is in (the setup app, scripts/macos/ou-setup.sh, names its own: --app-dir)
 . "$contents/Resources/progress.sh"             # the first start's window (tools/macos/progress.sh)
+. "$contents/Resources/gamefolder.sh"           # valid, ci, lower (desktop/macos/gamefolder.sh)
 engine="$contents/MacOS/UnrealTournament"; ucc="$contents/MacOS/UCC"
 data="$HOME/Library/Application Support/UT469e"; oldunreal="$HOME/Library/Application Support/Unreal Tournament"
+quiet=0; [[ "${OU_PREPARE:-0}" == 1 ]] && quiet=1  # no dialogs: a launcher shows what is printed
+rl="${RECOMPLAUNCHER_DATA:-}"
+if [[ -n "$rl" ]]; then
+  quiet=1; data="$rl/game"; as="$rl/home/Library/Application Support"
+  mkdir -p "$data" "$as" && ln -sfn ../../../game "$as/UT469e" || { echo "Cannot create $data." >&2; exit 1; }
+fi
 stamp="$data/System/MacGameFolder.txt"
 TITLE="Unreal Tournament"
 
 say() {
+  [[ $quiet == 1 ]] && { echo "$1" >&2; return 0; }
   [[ -n "${UEM_TEST_INSERT:-}" ]] && { echo "dialog: ${1:-choose folder}" >&2; return 1; }   # (tests: no dialogs on the screen)
   osascript - "$1" >/dev/null 2>&1 <<'EOF' || echo "$1" >&2
 on run argv
@@ -45,38 +59,27 @@ choose_folder() {
   [[ -n "${UEM_TEST_INSERT:-}" ]] && { echo "dialog: ${1:-choose folder}" >&2; return 1; }   # (tests: no dialogs on the screen)
   osascript -e 'POSIX path of (choose folder with prompt "Choose your Unreal Tournament folder (the one with System, Maps, Textures and Sounds)")' 2>/dev/null
 }
-lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-# ci <dir> <name>: every entry of <dir> named <name> in any case (a GOTY install has both Maps and maps)
-ci() {
-  local want e; want="$(lower "$2")"
-  for e in "$1"/*; do [[ -e "$e" && "$(lower "$(basename "$e")")" == "$want" ]] && printf '%s\n' "$e"; done
-}
-# valid <dir>: an Unreal Tournament folder: Maps, Textures, Sounds and either System with Botpack.u (an install) or Maps with
-# CityIntro.unr (OldUnreal's folder, which gets no System of the game's)
-valid() {
-  local d="${1%/}" sys maps
-  [[ -d "$d" && -n "$(ci "$d" textures)" && -n "$(ci "$d" sounds)" ]] || return 1
-  maps="$(ci "$d" maps | head -1)"; [[ -n "$maps" ]] || return 1
-  sys="$(ci "$d" system | head -1)"
-  [[ ( -n "$sys" && -n "$(ci "$sys" botpack.u)" ) || -n "$(ci "$d" maps | while IFS= read -r m; do ci "$m" cityintro.unr; done)" ]]
-}
-
-choose=0; args=()
+choose=0; explicit=""; args=()
 for a in "$@"; do
   case "$a" in
     --choose-game-dir) choose=1 ;;
+    --game-dir=*) explicit="${a#--game-dir=}"; explicit="${explicit%/}" ;;
     --app-dir=*) appdir="${a#--app-dir=}" ;;
     -psn_*) ;;                                     # (old Finder's process serial number)
     *) args+=("$a") ;;
   esac
 done
-mkdir -p "$data/System" "$data/Maps" "$data/Textures" "$data/Sounds" "$data/Music" || { say "Cannot create $data."; exit 1; }
+mkdir -p "$data/System" "$data/Maps" "$data/Textures" "$data/Sounds" "$data/Music" "$data/Save" || { say "Cannot create $data."; exit 1; }
 
 # ---- the player's game folder
 gamedir=""
-[[ $choose == 0 && -f "$stamp" ]] && gamedir="$(head -1 "$stamp")"
+if [[ -n "$explicit" ]]; then
+  valid "$explicit" || { say "Your Unreal Tournament was not found in $explicit: choose its folder again (the one with $GAME_HINT)."; exit 21; }
+  gamedir="$explicit"
+elif [[ $choose == 0 && -f "$stamp" ]]; then gamedir="$(head -1 "$stamp")"; fi
 if [[ -n "$gamedir" ]] && ! valid "$gamedir"; then gamedir=""; fi
 manual=0
+if [[ -z "$gamedir" && $quiet == 1 ]]; then say "No Unreal Tournament folder: choose the one with $GAME_HINT."; exit 21; fi
 if [[ -z "$gamedir" && $choose == 0 ]]; then
   # data copied in by hand (OldUnreal's README): textures there that are not our links
   [[ -n "$(find "$data/Textures" -maxdepth 1 -type f -iname '*.utx' 2>/dev/null | head -1)" ]] && manual=1
@@ -129,16 +132,21 @@ $version" ]]; then
     for f in "${todo[@]}"; do
       b="$(basename "$f")"; b="${b%.*}"
       prog $(( 5 + i * 95 / ${#todo[@]} )) "Decompressing the maps (${i} of ${#todo[@]}, once)"; i=$((i + 1))
-      ( cd "$contents/MacOS" && "$ucc" decompress "$f" ) >/dev/null 2>&1 < /dev/null 3>&-
+      ( [[ -z "$rl" ]] || export HOME="$rl/home"; cd "$contents/MacOS" && "$ucc" decompress "$f" ) >/dev/null 2>&1 < /dev/null 3>&-
       if [[ -s "$data/System/$b" ]]; then mv -f "$data/System/$b" "$data/Maps/$b"
       else rm -f "$data/System/$b"; failed=$((failed + 1)); echo "could not decompress $f" >&2; fi
     done
+    if [[ "${OU_PREPARE:-0}" == 1 && $failed == ${#todo[@]} ]]; then   # (not one: the engine's tool does not run here)
+      say "The setup did not finish: none of the $failed compressed maps could be decompressed."; exit 1
+    fi
     [[ $failed == 0 ]] || say "$failed of ${#todo[@]} compressed maps could not be decompressed; the others are ready."
   fi
   printf '%s\n%s\n' "$gamedir" "$version" > "$stamp"
 fi
 
-# ---- settings. The engine makes UnrealTournament.ini from the app's Default.ini at the first start; this makes it the same way first,
+# ---- settings. A renderer the Mac's engine does not have (Vulkan, offered by RecompLauncher's settings for Windows and Linux)
+# becomes the default one: the engine would not start with it.
+# The engine makes UnrealTournament.ini from the app's Default.ini at the first start; this makes it the same way first,
 # so the lines below count from the first start.
 #   the gamepad on: UTPad's console, the engine's own joystick reading off
 #   the larger textures: a folder HDTextures beside the game files (docs/HD_TEXTURES.md; the full packages of
@@ -158,6 +166,7 @@ if [[ -f "$ini" ]]; then
        /^\[/ { s = $0 }
        { t = $0; gsub(/\\/, "/", t); if (index(t, "../HDTextures/")) next }
        s == "[Engine.Engine]" && /^Console=/ { $0 = "Console=UTPad.UTPadConsole" }
+       s == "[Engine.Engine]" && /^(GameRenderDevice|WindowedRenderDevice|RenderDevice)=VulkanDrv\./ { sub(/=.*/, "=XOpenGLDrvEX.XOpenGLRenderDevice") }
        /^UseJoystick=/ { $0 = "UseJoystick=False" }
        { L[++n] = $0; C[n] = cr; if (!first && tolower($0) ~ /^paths=/) first = n }
        END {
@@ -170,6 +179,8 @@ if [[ -f "$ini" ]]; then
          } }' "$ini" > "$ini.mac" && { cmp -s "$ini.mac" "$ini" && rm -f "$ini.mac" || mv -f "$ini.mac" "$ini"; }
 fi
 
+[[ "${OU_PREPARE:-0}" == 1 ]] && exit 0         # (the setup app says that it is ready)
+[[ -n "$rl" ]] && export HOME="$rl/home"        # (the engine's folder: above)
 [[ -n "${UEM_TEST_INSERT:-}" ]] && export DYLD_INSERT_LIBRARIES="$UEM_TEST_INSERT"   # (tests: /bin/bash drops DYLD_ variables)
 prog_done
 exec "$engine" "${args[@]}"
