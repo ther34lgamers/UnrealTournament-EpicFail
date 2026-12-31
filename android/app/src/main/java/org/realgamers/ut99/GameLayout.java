@@ -23,6 +23,7 @@ import java.util.zip.ZipInputStream;
  *   files/game/Textures    the HD pack (<data>/HDTextures) first, then 469e's, then the install's (symlinks)
  *   files/game/Maps        the install's .unr files (Maps and maps) and files/maps (symlinks)
  *   files/game/{Sounds,Music}   symlinks to the install's folders
+ *   files/game/Save        saved games (a real folder; RecompLauncher backs it up with User.ini: SaveDoor)
  *   files/config/UnrealTournament.ini, User.ini   the settings (from 469e's Default.ini / DefUser.ini once; the menus change them)
  */
 public final class GameLayout {
@@ -198,7 +199,7 @@ public final class GameLayout {
             if (!src.isEmpty()) link(src.get(0), dst); else { dst.delete(); notes.add("missing data folder: " + new File(data, d)); }
         }
         for (String d : new String[]{"SystemLocalized", "Help", "Web"}) { File s = new File(patch, d); if (s.isDirectory()) link(s, new File(game, d)); }
-        new File(game, "Cache").mkdirs();
+        new File(game, "Cache").mkdirs(); new File(game, "Save").mkdirs();
         // 3. the settings: from 469e's templates once (or on reset); the game's menus change them afterwards
         File ini = systemIni(c), user = userIni(c);
         if (resetIni || !ini.exists()) { copy(new FileInputStream(new File(sys64, "Default.ini")), ini); notes.add("settings: new UnrealTournament.ini"); }
