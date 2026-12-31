@@ -26,7 +26,7 @@ lld="$repo/build/tools/lld"; out="$GAME_FOLDER/android/app/src/main/jniLibs/$abi
 gcc="$(ls -d "$sr"/usr/lib/gcc/$t/* | sort -V | tail -1)"
 mkdir -p "$out"; rm -f "$out"/*.so
 cc=(clang --target=$t --sysroot="$sr" --gcc-install-dir="$gcc" -fuse-ld=lld ${lld:+--ld-path="$lld/ld.lld"})
-"${cc[@]}" -shared -fPIC -O2 "$shim" "${extra[@]}" -o "$out/libnabexe.so"
+"${cc[@]}" -shared -fPIC -O2 -ffile-prefix-map="$repo/=" "$shim" "${extra[@]}" -o "$out/libnabexe.so"
 lib="$sr/lib/$t"
 python3 -I "$repo/tools/patch_glibc_android.py" "$ld" "$out/libld_so.so"
 python3 -I "$repo/tools/patch_glibc_android.py" "$lib/libc.so.6" "$out/libc_so_6.so"

@@ -21,7 +21,7 @@ if [[ "$pkg" == SoftDrv227 ]]; then
   tp="$repo/third_party/oldunreal-227k"; sdk="$tp/sdk"; out="$repo/build/softdrv227/$platform"; mkdir -p "$out"
   grep -q 'define ENGINE_VERSION 227\b' "$sdk/Core/Inc/UnObjVer.h" || { echo "$sdk is not the 227 SDK (scripts/fetch-deps.sh)" >&2; exit 2; }
   srcs=("$src"/*.cpp); for f in "$repo"/src/native/SoftDrv/Soft*.cpp; do [[ "$(basename "$f")" == SoftDrv.cpp ]] || srcs+=("$f"); done
-  common=(-std=gnu++17 -D__UNIX__=1 -fPIC -O2 -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
+  common=(-std=gnu++17 -D__UNIX__=1 -fPIC -O2 -ffile-prefix-map="$repo/=" -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
           -DHAVE_PRAGMA_PACK=1 -DRELEASE -D_RELEASE -DNDEBUG -DGPackage=LocalPackageNameSoftDrv -I"$sdk/Core/Inc" -I"$sdk/Engine/Inc" -I"$sdk/Render/Inc")
   lld="$repo/build/tools/lld"; link=(-static-libstdc++ -static-libgcc)
   case "$platform" in
@@ -59,7 +59,7 @@ if [[ "$pkg" == SoftDrv227 ]]; then
         python3 -I "$repo/tools/pe_exports_def.py" "$sysdir/$lib.dll" "$obj/$lib.def" > /dev/null; "$dlltool" -m $m -d "$obj/$lib.def" -l "$obj/$lib.lib"
       done
       pids=(); for f in "${srcs[@]}"; do
-        clang-cl --target=$tgt /c /TP /std:c++17 /O2 $warch /GR- /EHsc /MT -w -ffp-contract=off -fms-compatibility-version=19.30 \
+        clang-cl --target=$tgt /c /TP /std:c++17 /O2 "/clang:-ffile-prefix-map=$repo/=" $warch /GR- /EHsc /MT -w -ffp-contract=off -fms-compatibility-version=19.30 \
           /DWIN32 /D_WINDOWS /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH /DUNICODE /D_UNICODE /DNDEBUG /DRELEASE /D_RELEASE /DUSES_SSE_INTRINSICS=1 /DENGINE_ARCHITECTURE=$eng /DNO_APP_MALLOC \
           /DUTGLR_UNREAL_227_BUILD /D__XNAMATHVECTOR_INL__=1 /DWINDOWS_IGNORE_PACKING_MISMATCH=1 /D_ALLOW_KEYWORD_MACROS \
           /imsvc "$xw/crt/include" /imsvc "$xw/sdk/include/ucrt" /imsvc "$xw/sdk/include/um" /imsvc "$xw/sdk/include/shared" \
@@ -83,7 +83,7 @@ if [[ "$platform" == windows-x86 ]]; then
   [[ "$pkg" == SoftDrv ]] || { echo "windows-x86: only PKG=SoftDrv" >&2; exit 2; }
   xw="${XWIN_DIR:-$repo/build/tools/xwin-splat}"; lld="$repo/build/tools/lld"; obj="$repo/build/softdrv-obj-$platform"; rm -rf "$obj"; mkdir -p "$obj"
   inc="$repo/build/sdk-win32"; python3 -I "$repo/tools/win32_sdk_headers.py" "$sdk" "$inc" >/dev/null   # FPlane by value, as MSVC
-  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++14 -fms-compatibility-version=19.30 /O2 /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc /MT -w
+  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++14 -fms-compatibility-version=19.30 /O2 "/clang:-ffile-prefix-map=$repo/=" /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc /MT -w
       -ffp-contract=off /DWIN32 /D_WINDOWS /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH /DUNICODE /D_UNICODE /DHAVE_PRAGMA_PACK=1 /DRELEASE /D_RELEASE /DNDEBUG /DMOD_BUILD=1
       /DWINDOWS_IGNORE_PACKING_MISMATCH=1 /D__XNAMATHVECTOR_INL__=1 /DThisPackage=SoftDrv '/DSOFTDRV_API=__declspec(dllexport)'
       /DNO_APP_MALLOC
@@ -98,7 +98,7 @@ if [[ "$platform" == windows-x86 ]]; then
     /libpath:"$xw/sdk/lib/um/x86" "$obj"/*.obj "$sdk/Core/Lib/Core.lib" "$sdk/Engine/Lib/Engine.lib" "$sdk/Render/Lib/Render.lib" user32.lib kernel32.lib
   rm -f "$out/SoftDrv.lib" "$out/SoftDrv.exp"; echo "built $out/SoftDrv.dll"; exit 0
 fi
-common=(-std=gnu++14 -fPIC -O2 -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DMOD_BUILD=1 -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
+common=(-std=gnu++14 -fPIC -O2 -ffile-prefix-map="$repo/=" -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DMOD_BUILD=1 -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
         -DHAVE_PRAGMA_PACK=1 -DRELEASE -D_RELEASE -DNDEBUG -DGPackage=LocalPackageName$pkg -I"$sdk/Core/Inc" -I"$sdk/Engine/Inc" -I"$sdk/Render/Inc")
 case "$platform" in
   linux-amd64)

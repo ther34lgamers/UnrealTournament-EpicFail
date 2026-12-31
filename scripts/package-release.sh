@@ -135,6 +135,7 @@ windows_package() {
   local n_pl; n_pl="$(find "$pl" -type f | wc -l)"
   [[ $n_pl == 7 ]] || { echo "windows-x86: $n_pl files in the payload, 7 expected" >&2; exit 1; }
   "$here_scripts/check-no-oldunreal.sh" "$stage"
+  "$here_scripts/check-no-build-paths.sh" "$stage"
   [[ -f "$out/$name.zip" ]] && find "$out/$name.zip" -delete
   ( cd "$stage" && zip -X -q -r -y "$out/$name.zip" UnrealTournament-469e )
   find "$stage" -depth -delete
@@ -183,6 +184,7 @@ PY
   # nothing but our ten files: no engine, no game data folder
   n_all="$(find "$top" \( -type f -o -type l \) | wc -l)"
   [[ $n_all == 10 ]] || { echo "$p: $n_all files in the payload, 10 expected" >&2; exit 1; }
+  "$here_scripts/check-no-build-paths.sh" "$stage"
   "$repo/scripts/make-linux-package.sh" --game ut --arch "${p#linux-}" --payload "$top" --top UnrealTournament-469e --start UnrealTournament.sh \
     --desktop "Unreal Tournament.desktop" --id "$tag $commit" --out "$out/$name.zip" --readme "$stage/README.txt" --extra "$GAME_FOLDER/recomplauncher.json"
   find "$stage" -depth -delete
