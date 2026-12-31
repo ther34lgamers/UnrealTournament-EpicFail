@@ -7,13 +7,13 @@
     {
       "id": "game",
       "label": "Your Unreal Tournament (1999) folder",
-      "help": "The one with System, Maps, Textures, Sounds and Music (CD, GOG or Steam). It's only read. On Linux the game keeps reading it, so leave it where it is.",
+      "help": "The one with System, Maps, Textures, Sounds and Music (CD, GOG or Steam). It's only read. On Linux and a Mac the game keeps reading it, so leave it where it is.",
       "role": "game",
       "formats": [{ "type": "folder" }]
     }
   ],
   "prepare": {
-    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage"],
+    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage", "Unreal Tournament.app"],
     "args": ["--prepare", "--game-dir={input:game}"],
     "label": "OldUnreal's engine, this port's files and the compressed maps",
     "done": ["{data}/setup-done.txt"],
@@ -21,7 +21,7 @@
       {
         "id": "oldunreal_patch",
         "label": "Download OldUnreal's 469e patch",
-        "note": "Required: it's the engine the game runs on, and only OldUnreal distributes it. About 101 MB on Windows and 72 MB on Linux from github.com/OldUnreal, once.",
+        "note": "Required: it's the engine the game runs on, and only OldUnreal distributes it. About 101 MB on Windows, 72 MB on Linux and 94 MB on a Mac from github.com/OldUnreal, once.",
         "required": true,
         "args": ["--download-patch", "--accept-oldunreal-license"],
         "license": { "name": "OldUnreal's license", "url": "https://github.com/OldUnreal/UnrealTournamentPatches/blob/master/LICENSE.md" }
@@ -29,7 +29,7 @@
     ]
   },
   "start": {
-    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage"],
+    "program": ["Unreal Tournament.exe", "UnrealTournament-469e.AppImage", "Unreal Tournament.app"],
     "args": ["--game-dir={input:game}"],
     "opens": "game"
   },
@@ -45,7 +45,7 @@
     {
       "id": "renderer",
       "label": "Renderer",
-      "help": "XOpenGL and XOpenGL EX need OpenGL 3.3. EX adds per-pixel lighting on players and weapons. OpenGL is the one for old graphics cards.",
+      "help": "XOpenGL and XOpenGL EX need OpenGL 3.3. EX adds per-pixel lighting on players and weapons. OpenGL is the one for old graphics cards. A Mac has no Vulkan here and uses XOpenGL EX instead.",
       "group": "Video",
       "choices": [
         {
@@ -134,6 +134,7 @@
       "glibc": "2.17",
       "graphics": { "opengl": "3.3" }
     },
+    "macos": { "version": "11" },
     "notes": "Linux needs SDL2 and OpenAL, and for the setup curl or wget, tar and bzip2."
   }
 }
