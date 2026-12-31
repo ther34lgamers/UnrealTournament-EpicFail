@@ -5,7 +5,8 @@
 # and the package comes back.
 #
 #   scripts/package-macos.sh <tag> [--no-build]
-#   -> build/macos/ut/release/<tag>/UnrealTournament-469e-<tag>-macos.dmg and its .sha256
+#   -> build/macos/ut/release/<tag>/UnrealTournament-469e-<tag>-macos.dmg and -macos.zip, each with its .sha256
+# The zip is for RecompLauncher: the same app with recomplauncher.json beside it.
 #
 # The disk image holds README.txt, a link to Applications and "Unreal Tournament.app": 469e's app from OldUnreal's dmg
 # (third_party/oldunreal-469e/dl, scripts/fetch-deps.sh --macos; SHA-256 of the dmg and of its executable checked) with:
@@ -18,6 +19,7 @@
 #   Contents/MacOS/System/Default.ini Console=UTPad.UTPadConsole, the render devices XOpenGLDrvEX
 #   Contents/Resources/launch.sh      desktop/macos/launch.sh: finds the player's install, links its data, decompresses
 #                                     the maps, starts the engine
+#   Contents/Resources/gamefolder.sh  desktop/macos/gamefolder.sh: is a folder the player's install (also for --prepare)
 #   Contents/Resources/UTRelease.txt  tag and commit
 #   Contents/Info.plist               CFBundleExecutable Launcher, identifier org.realgamers.ut99, version <tag>
 # signed ad hoc (codesign -s -): players open it once with System Settings > Privacy & Security > Open Anyway (README.txt).
@@ -91,12 +93,13 @@ awk 'BEGIN { s = "" }
 
 mac_launcher "$app"
 install -m 755 desktop/macos/launch.sh "$C/Resources/launch.sh"
+install -m 644 desktop/macos/gamefolder.sh "$C/Resources/gamefolder.sh"
 printf 'Unreal Tournament 469e for macOS %s (commit %s): UTPad, XOpenGLDrvEX\n' "$tag" "$commit" > "$C/Resources/UTRelease.txt"
 mac_plist "$app" org.realgamers.ut99 "Unreal Tournament" "$tag"
 
 M=./Contents/MacOS; MS=$M/System
 mac_check_changes "$app" "$stage/stock" \
-  "$M/Launcher $MS/UTPad.dylib $MS/UTPad.int $MS/UTPad.u $MS/XOpenGLDrvEX.dylib $MS/XOpenGLDrvEX.int $MS/XOpenGLDrvEX_Settings.int ./Contents/Resources/UTRelease.txt ./Contents/Resources/launch.sh" \
+  "$M/Launcher $MS/UTPad.dylib $MS/UTPad.int $MS/UTPad.u $MS/XOpenGLDrvEX.dylib $MS/XOpenGLDrvEX.int $MS/XOpenGLDrvEX_Settings.int ./Contents/Resources/UTRelease.txt ./Contents/Resources/gamefolder.sh ./Contents/Resources/launch.sh" \
   "./Contents/Info.plist $MS/Default.ini $M/UCC $M/UnrealTournament"
 codesign --force -s - --identifier org.realgamers.ut99.ucc "$C/MacOS/UCC"
 codesign --force -s - --identifier org.realgamers.ut99.engine "$C/MacOS/UnrealTournament"
@@ -138,5 +141,7 @@ EOF
 mac_ou_wrap "$app" "UT469e Engine" "Unreal Tournament patch 469e"
 dmg_out="$out/UnrealTournament-469e-$tag-macos.dmg"
 mac_dmg "$stage/UnrealTournament-469e" "Unreal Tournament 469e" "$dmg_out"
-rm -rf "$stage"   # (the image has it all)
-echo "built $repo/$dmg_out ($(du -h "$dmg_out" | cut -f1))"
+zip_out="${dmg_out%.dmg}.zip"
+mac_zip "$app" recomplauncher.json "$stage/UnrealTournament-469e/README.txt" "$zip_out"
+rm -rf "$stage"   # (the image and the zip have it all)
+echo "built $repo/$dmg_out ($(du -h "$dmg_out" | cut -f1)) and $(basename "$zip_out") ($(du -h "$zip_out" | cut -f1))"

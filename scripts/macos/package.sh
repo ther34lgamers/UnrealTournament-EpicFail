@@ -22,6 +22,11 @@
 #                                           ~/Library/Application Support/<engine folder>; <what> names the download in its texts.
 #                                           Checked here: the setup run from the local disk image (fresh and as an update) makes the
 #                                           app file for file, and no file of the setup app is one of OldUnreal's
+#   mac_zip <setup app> <recomplauncher.json> <README> <zip>
+#                                           the setup app at the top of a zip, for RecompLauncher (it picks a zip before a disk image and
+#                                           reads recomplauncher.json beside the app). A zip carries no extended attributes: checked here
+#                                           from a plain unzip, as the launcher does it, that the app verifies and that its --prepare makes a
+#                                           game's app that verifies; writes <zip>.sha256
 #   mac_dmg <folder> <volume name> <dmg>    the folder as a compressed APFS disk image with a link to Applications; checks that every app
 #                                           in it verifies when copied out, as a player gets it; writes <dmg>.sha256
 set -euo pipefail
@@ -187,6 +192,7 @@ mac_ou_wrap() {
     if [[ -L "$app/$f" ]]; then mkdir -p "$(dirname "$O/payload/$f")"; ln -s "$(readlink "$app/$f")" "$O/payload/$f"   # (ditto would copy the target)
     else ditto "$app/$f" "$O/payload/$f"; fi
   done < "$st.added"
+  [[ ! -f "$app/Contents/Resources/gamefolder.sh" ]] || cp "$app/Contents/Resources/gamefolder.sh" "$O/"   # (--prepare's check of the game folder)
   cp "$st.added" "$O/added.txt"; cp "$st.removed" "$O/removed.txt"; cp "$st.list" "$O/stock.list"; cp "$st.sha" "$O/stock.sha"
   # the changed files: deltas from OldUnreal's to ours before signing; the identifier each was signed with (-: not signed)
   : > "$O/deltas.txt"; : > "$O/replaced.txt"
@@ -243,6 +249,22 @@ mac_ou_wrap() {
   [[ -z "$(ls "$th/Library/Application Support/$efolder" | grep -vx -e "$name.app" -e stock -e installed)" ]] || { echo "mac_ou_wrap: the setup left other files" >&2; rm -rf "$w"; return 2; }
   echo "mac_ou_wrap: $(grep -c . "$O/added.txt") files of ours, $(grep -c . "$O/replaced.txt") of ours in place of OldUnreal's, $n deltas ($ourtotal bytes of ours), $(grep -c . "$O/removed.txt") removed; the setup (from $(basename "$MAC_OU_DMG"), fresh and as an update) makes the app file for file"
   rm -rf "$app"; mv "$W" "$app"; rm -rf "$w"
+}
+
+mac_zip() {
+  local app="$1" json="$2" readme="$3" zip t made; mkdir -p "$(dirname "$4")"; zip="$(mac_abs "$4")"; t="$(mktemp -d)"
+  mkdir "$t/in" "$t/out" "$t/data" "$t/home"
+  ditto --norsrc --noextattr --noqtn "$app" "$t/in/$(basename "$app")"
+  install -m 644 "$json" "$t/in/recomplauncher.json"; install -m 644 "$readme" "$t/in/README.txt"
+  rm -f "$zip"; (cd "$t/in" && zip -qryX "$zip" .)
+  ! unzip -Z1 "$zip" | grep -E '(^|/)(__MACOSX|\._|\.DS_Store)' || { echo "$zip holds Finder files" >&2; rm -rf "$t"; return 2; }
+  unzip -q "$zip" -d "$t/out"
+  codesign --verify --deep --strict "$t/out/$(basename "$app")" || { echo "the app in the zip does not verify" >&2; rm -rf "$t"; return 2; }
+  made="$(env -i HOME="$t/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin RECOMPLAUNCHER=1 RECOMPLAUNCHER_DATA="$t/data" OU_SETUP_ONLY=1 OU_LOCAL_DIR="$(dirname "$MAC_OU_DMG")" \
+    "$t/out/$(basename "$app")/Contents/MacOS/Launcher" --prepare --download-patch --accept-oldunreal-license 2> "$t/log" | tail -1)"
+  [[ -d "$made" ]] && codesign --verify --deep --strict "$made" || { echo "the setup from the zip failed:" >&2; tail -5 "$t/log" >&2; rm -rf "$t"; return 2; }
+  [[ -z "$(ls -A "$t/home")" ]] || { echo "the setup from the zip wrote into the home folder" >&2; rm -rf "$t"; return 2; }
+  rm -rf "$t"; (cd "$(dirname "$zip")" && shasum -a 256 "$(basename "$zip")" > "$(basename "$zip").sha256")
 }
 
 mac_dmg() {
