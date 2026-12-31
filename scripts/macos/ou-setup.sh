@@ -16,6 +16,13 @@
 # the same window, fd 3, its part of the bar after OU_PROG_FROM) and starts the engine. A newer setup app of ours puts the
 # kept files back and adds its own files again: no new download unless OldUnreal's disk image changes.
 #
+# Without a window or a question, for launchers (RecompLauncher's setup step, recomplauncher.json):
+#   --prepare --game-dir=DIR --download-patch --accept-oldunreal-license
+# sets everything up and stops, with "progress <0-1> <status>" lines on standard output. OldUnreal's disk image is downloaded only with
+# both flags: the player's tick in the launcher gives them. A folder without the game's files is "wrong-input game <why>", exit 21.
+# Under RecompLauncher (RECOMPLAUNCHER_DATA is set) the engine is in <that folder>/engine and the game's data in <that folder>/game
+# (desktop/macos/launch.sh), and a start never sets up or downloads: it ends with 20 when --prepare has to run (again).
+#
 # For tests: OU_NO_GUI=1 (no dialogs, the steps on stderr; also under UEM_TEST_INSERT), OU_ASSUME_YES=1, OU_LOCAL_DIR=<folder with
 # the disk image> (copied, not downloaded), OU_SETUP_ONLY=1 (stop when the game's app is in place; prints its path).
 here="$(cd "$(dirname "$0")/.." && pwd)"                       # this app's Contents
@@ -23,10 +30,24 @@ appdir="$(dirname "$(dirname "$here")")"                       # the folder this
 ou="$here/Resources/ou"
 # shellcheck source=/dev/null
 . "$ou/setup.conf"                                            # OU_NAME OU_TITLE OU_WHAT OU_ENGINE_DIR OU_FILE OU_SHA OU_BYTES OU_URL OU_INNER OU_EXE OU_EXE_SHA OU_ID
-ED="$HOME/Library/Application Support/$OU_ENGINE_DIR"; app="$ED/$OU_NAME.app"; work="$ED/setup-work"
-nogui=0; [[ -n "${OU_NO_GUI:-}${UEM_TEST_INSERT:-}" ]] && nogui=1
+prepare=0; fetch=0; accept=0; gamedir=""; args=()
+for a in "$@"; do
+  case "$a" in
+    --prepare) prepare=1 ;;
+    --download-patch) fetch=1 ;;
+    --accept-oldunreal-license) accept=1 ;;
+    --game-dir=*) gamedir="${a#--game-dir=}"; args+=("$a") ;;
+    *) args+=("$a") ;;
+  esac
+done
+rl="${RECOMPLAUNCHER_DATA:-}"; quiet=0; [[ $prepare == 1 || -n "$rl" ]] && quiet=1
+ED="$HOME/Library/Application Support/$OU_ENGINE_DIR"; [[ -n "$rl" ]] && ED="$rl/engine"
+done_file="${rl:-$ED}/setup-done.txt"                         # written last by --prepare (recomplauncher.json, prepare.done)
+app="$ED/$OU_NAME.app"; work="$ED/setup-work"
+nogui=0; [[ $quiet == 1 || -n "${OU_NO_GUI:-}${UEM_TEST_INSERT:-}" ]] && nogui=1
 
 say() {
+  [[ $quiet == 1 ]] && { echo "$1" >&2; return 0; }           # (a launcher shows what is printed)
   [[ $nogui == 1 ]] && { echo "dialog: $1" >&2; return 0; }
   osascript - "$1" "$OU_TITLE" >/dev/null 2>&1 <<'EOF' || echo "$1" >&2
 on run argv
@@ -42,17 +63,24 @@ on run argv
 end run
 EOF
 }
-win=0
+win=0; last=1
 prog() {   # prog <percent of the whole first start> <status>
+  if [[ $prepare == 1 ]]; then
+    (( $1 > last )) && last=$1; printf 'progress 0.%02d %s\n' "$last" "$2"; return 0
+  fi
   if [[ $nogui == 1 ]]; then echo "progress: $1 $2" >&2; return 0; fi
   if [[ $win == 0 ]]; then exec 3> >("$here/MacOS/ouprogress" "$OU_TITLE" 3>&-); win=1; fi
   printf '%s\t%s\n' "$1" "$2" >&3 2>/dev/null || true
 }
-mnt=""
-cleanup() { [[ -n "$mnt" ]] && hdiutil detach -quiet -force "$mnt" 2>/dev/null; rm -rf "${work:?}"; }
+cleanup() {   # (also what a setup that was killed left: its disk image is still attached then)
+  [[ -d "$work/mnt" ]] && hdiutil detach -quiet -force "$work/mnt" 2>/dev/null
+  rm -rf "${work:?}"
+}
 fail() {
   [[ $win == 1 ]] && exec 3>&-
-  cleanup; say "The setup of $OU_TITLE did not finish: $1
+  cleanup
+  [[ $quiet == 1 ]] && { echo "The setup of $OU_TITLE did not finish: $1" >&2; exit 1; }
+  say "The setup of $OU_TITLE did not finish: $1
 
 Nothing was changed outside $ED. Start the app again to retry."
   exit 1
@@ -62,10 +90,25 @@ mb() { echo $(( ($1 + 524288) / 1048576 )); }
 
 ready() { [[ -x "$app/Contents/MacOS/Launcher" && "$(cat "$ED/installed/id" 2>/dev/null)" == "$OU_ID" ]]; }
 
+built=0
+if [[ $prepare == 1 ]]; then
+  prog 1 "Checking what is set up"
+  # the game's folder first: nothing is downloaded for a wrong one (gamefolder.sh: the game's own check, when its package has one)
+  if [[ -f "$ou/gamefolder.sh" && "${OU_SETUP_ONLY:-0}" != 1 ]]; then
+    # shellcheck source=/dev/null
+    . "$ou/gamefolder.sh"
+    [[ -n "$gamedir" ]] || { echo "No game folder: choose the one with $GAME_HINT (--game-dir=DIR)." >&2; exit 21; }
+    valid "$gamedir" || { why="That folder does not have $OU_TITLE's files. Choose the one with $GAME_HINT."; echo "wrong-input game $why"; echo "$why" >&2; exit 21; }
+  fi
+elif [[ -n "$rl" ]] && ! { ready && [[ "$(cat "$done_file" 2>/dev/null)" == "$OU_ID" ]]; }; then
+  echo "$OU_TITLE is not set up yet, or was updated. Set it up in RecompLauncher (Easy Setup)." >&2; exit 20
+fi
+
 if ! ready; then
+  built=1; rm -f "$done_file"
   mkdir -p "$ED" || fail "cannot create $ED."
   update=0; [[ -d "$app" && -d "$ED/stock" && "$(cat "$ED/installed/sha" 2>/dev/null)" == "$OU_SHA" ]] && update=1
-  if [[ $update == 0 ]]; then
+  if [[ $update == 0 && $prepare == 0 ]]; then
     ask "The first start sets up the game's engine, once:
 
   - downloads OldUnreal's $OU_WHAT for macOS from github.com/OldUnreal (about $(mb "$OU_BYTES") MB) and checks it against its checksum (this app carries none of OldUnreal's files: they may not be redistributed),
@@ -88,6 +131,9 @@ It needs an internet connection. Continue?" || exit 1
     else rm -rf "$work/app.app"; fi
   fi
   if [[ $restored == 0 ]]; then
+    if [[ $prepare == 1 && ( $fetch == 0 || $accept == 0 ) ]]; then
+      cleanup; echo "OldUnreal's $OU_WHAT is needed, and only OldUnreal distributes it: tick its download in the setup (--download-patch --accept-oldunreal-license)." >&2; exit 1
+    fi
     # ---- the download
     dmg="$work/$OU_FILE"
     if [[ -n "${OU_LOCAL_DIR:-}" && -f "$OU_LOCAL_DIR/$OU_FILE" ]]; then
@@ -109,7 +155,7 @@ It needs an internet connection. Continue?" || exit 1
     mnt="$work/mnt"; mkdir -p "$mnt"
     hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg" 3>&- || fail "cannot open the disk image."
     ditto "$mnt/$OU_INNER" "$work/app.app" || fail "cannot copy the app out of the disk image."
-    hdiutil detach -quiet "$mnt"; mnt=""; rm -f "$dmg"
+    hdiutil detach -quiet "$mnt" || hdiutil detach -quiet -force "$mnt"; rm -f "$dmg"
     prog 64 "Checking OldUnreal's app"
     [[ "$(shasum -a 256 "$work/app.app/$OU_EXE" | cut -d' ' -f1)" == "$OU_EXE_SHA" ]] || fail "the disk image holds another app than expected."
     (cd "$work/app.app" && shasum -a 256 -c --quiet "$ou/stock.sha" >/dev/null 2>&1) || fail "OldUnreal's app has other files than expected."
@@ -130,6 +176,12 @@ It needs an internet connection. Continue?" || exit 1
   while IFS= read -r f; do [[ -n "$f" ]] && rm -f "$A/$f"; done < "$ou/removed.txt"
   ditto "$ou/payload" "$A" || fail "cannot copy this app's files."
   xattr -dr com.apple.quarantine "$A" 2>/dev/null
+  # macOS wants every file in Contents/MacOS signed; a data file (UTPad.u) has its signature in extended attributes, which the disk
+  # image keeps and a zip does not: signed again here (an app out of the zip; the contents stay the same)
+  while IFS= read -r f; do
+    case "$f" in ./Contents/MacOS/Launcher) continue ;; ./Contents/MacOS/*) ;; *) continue ;; esac
+    [[ -L "$A/$f" ]] || codesign --verify "$A/$f" 2>/dev/null || codesign --force -s - "$A/$f" 2>/dev/null || fail "cannot sign ${f#./}."
+  done < <(cat "$ou/added.txt" "$ou/replaced.txt")
   prog 74 "Signing the app (ad hoc, on this Mac)"
   while IFS=$'\t' read -r f d id; do
     [[ "$id" == - ]] && continue
@@ -149,4 +201,10 @@ It needs an internet connection. Continue?" || exit 1
   export OU_PROG_FROM=80
 fi
 [[ "${OU_SETUP_ONLY:-0}" == 1 ]] && { echo "$app"; exit 0; }
-exec "$app/Contents/MacOS/Launcher" --app-dir="$appdir" "$@"
+if [[ $prepare == 1 ]]; then      # the game's data and settings (desktop/macos/launch.sh), then the line that says it is all there
+  OU_PREPARE=1 "$app/Contents/MacOS/Launcher" --app-dir="$appdir" "${args[@]}" || exit $?
+  printf '%s\n' "$OU_ID" > "$done_file" || { echo "Cannot write $done_file." >&2; exit 1; }
+  if [[ $built == 1 ]]; then echo "progress 1 Ready to play"; else echo "progress 1 Already built"; fi
+  exit 0
+fi
+exec "$app/Contents/MacOS/Launcher" --app-dir="$appdir" "${args[@]}"

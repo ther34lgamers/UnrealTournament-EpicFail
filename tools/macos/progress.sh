@@ -11,10 +11,18 @@
 #                                until <pid> ends: the bar after the "== " lines the process writes to <log> (each line one step
 #                                of the given weights, in percent of this script's work), the status "<status>: <the line>"
 #   prog_done                    closes the window (before the engine starts, so it is not left over the game)
+# With OU_PREPARE=1 (--prepare: RecompLauncher's setup step) no window opens: the lines go to standard output as
+# "progress <0-1> <status>", never backwards. Under RecompLauncher without it (Play) nothing is shown.
 # Under a test (UEM_TEST_INSERT, OU_NO_GUI) the lines go to stderr; UEM_TEST_NO_START=1 ends the script in prog_done.
-OU_PROG_FROM="${OU_PROG_FROM:-0}"; prog_on=0
+OU_PROG_FROM="${OU_PROG_FROM:-0}"; prog_on=0; prog_last=1
 prog() {
   local p="$1" t="$2"
+  if [[ "${OU_PREPARE:-0}" == 1 ]]; then
+    [[ $p == -1 ]] && p=0 || p=$(( OU_PROG_FROM + p * (100 - OU_PROG_FROM) / 100 ))
+    (( p > 99 )) && p=99; (( p > prog_last )) && prog_last=$p
+    printf 'progress 0.%02d %s\n' "$prog_last" "$t"; return 0
+  fi
+  [[ -n "${RECOMPLAUNCHER_DATA:-}" ]] && return 0
   if [[ -n "${UEM_TEST_INSERT:-}${OU_NO_GUI:-}" ]]; then echo "progress: $p $t" >&2; return 0; fi
   if [[ $prog_on == 0 ]]; then
     if { : >&3; } 2>/dev/null; then prog_on=1
@@ -39,7 +47,9 @@ prog_follow() {
     sleep 1
   done
 }
-prog_done() {   # (also the setup app's window when this start had nothing to do: the engine must not inherit it)
+prog_done() {
+  [[ "${OU_PREPARE:-0}" == 1 || -n "${RECOMPLAUNCHER_DATA:-}" ]] && return 0
+  # (also the setup app's window when this start had nothing to do: the engine must not inherit it)
   if [[ $prog_on == 1 ]] || { [[ $prog_on == 0 && -z "${UEM_TEST_INSERT:-}${OU_NO_GUI:-}" ]] && { : >&3; } 2>/dev/null; }; then
     printf '100\tStarting the game\n' >&3 2>/dev/null || true
   fi

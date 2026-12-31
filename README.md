@@ -12,7 +12,7 @@ On the Releases page; `RELEASE_NOTES.md` has the notes of the latest release.
 
 * **Windows:** `UnrealTournament-469e-<version>-windows-x86.zip`
 * **Linux:** `UnrealTournament-469e-<version>-linux-amd64.zip` and `-linux-arm64.zip`, or the same as `.AppImage`
-* **macOS:** `UnrealTournament-469e-<version>-macos.dmg` (Apple silicon and Intel)
+* **macOS:** `UnrealTournament-469e-<version>-macos.dmg` (Apple silicon and Intel). The `-macos.zip` is the same app for RecompLauncher.
 * **Android:** `UnrealTournament-<version>-android-arm64-x86_64.apk` (64-bit ARM, and Intel or AMD Chromebooks)
 
 ## What it adds
@@ -50,7 +50,7 @@ Android 10 or newer on 64-bit ARM, or an Intel or AMD Chromebook; OpenGL ES 3 fo
 
 ### RecompLauncher
 
-On Windows and Linux, [RecompLauncher](https://recomplauncher.com) can set the game up (`recomplauncher.json` in the packages). It asks for your UT folder, which is only read, and for a tick to download [OldUnreal's 469e patch](https://github.com/OldUnreal/UnrealTournamentPatches/releases/tag/v469e) under OldUnreal's license. The patch is required: OldUnreal is the only one who distributes it, so it comes straight from their GitHub page and is checked against the same pinned SHA-256. Settings, saves and logs are then in `recompdata/game` inside the launcher's folder for the game. On Windows the setup copies your game files there; on Linux the game keeps reading your UT folder, so leave it where it is. On Linux it needs the same packages as above.
+On Windows, Linux and macOS, [RecompLauncher](https://recomplauncher.com) can set the game up (`recomplauncher.json` in the packages). It asks for your UT folder, which is only read, and for a tick to download [OldUnreal's 469e patch](https://github.com/OldUnreal/UnrealTournamentPatches/releases/tag/v469e) under OldUnreal's license. The patch is required: OldUnreal is the only one who distributes it, so it comes straight from their GitHub page and is checked against the same pinned SHA-256. Settings, saves and logs are then in `recompdata/game` inside the launcher's folder for the game. On Windows the setup copies your game files there; on Linux and a Mac the game keeps reading your UT folder, so leave it where it is. On Linux it needs the same packages as above. RecompLauncher on Android can keep the app's saved games and ladder progress in its cloud saves; no other app can read them. Phone and computer keep separate copies.
 
 ### Updating
 

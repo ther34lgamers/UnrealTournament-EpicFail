@@ -1,6 +1,7 @@
 ## Changes
 
-- **RecompLauncher (Windows and Linux):** [RecompLauncher](https://recomplauncher.com) can now set the game up and start it. Pick your Unreal Tournament folder and tick the download of OldUnreal's 469e patch, which is required and comes straight from OldUnreal. Your game folder is only read; settings, saves and logs stay in the launcher's folder for the game. The renderer, anti-aliasing and V-Sync can be set in the launcher. This is a separate copy: it doesn't take over settings or saves from a game you set up without the launcher. Without it, the Windows and Linux packages work as before.
+- **RecompLauncher (Windows, Linux and macOS):** [RecompLauncher](https://recomplauncher.com) can now set the game up and start it. Pick your Unreal Tournament folder and tick the download of OldUnreal's 469e patch, which is required and comes straight from OldUnreal. Your game folder is only read; settings, saves and logs stay in the launcher's folder for the game. The renderer, anti-aliasing and V-Sync can be set in the launcher. This is a separate copy: it doesn't take over settings or saves from a game you set up without the launcher. Without it, the packages work as before.
+- **Cloud saves on Android:** RecompLauncher on Android can now back up the app's saved games and ladder progress (with your player name and controls). Only RecompLauncher can read them. Phone and computer keep separate copies.
 
 ## Requirements
 
@@ -43,6 +44,7 @@ The disk image's `README.txt` has the details; `open -a "Unreal Tournament" --ar
 
 ## Known issues
 
+- **RecompLauncher on a Mac has not been tried yet.** On Android, RecompLauncher's backups and restores of the saves were tried on a Retroid handheld, but not the upload to its cloud. Reports are welcome.
 - **The Mac app was tested on one Mac,** an M1 with macOS 27, natively (arm64), not on an Intel Mac or under Rosetta, nor on macOS 11 to 26. Its Cancel button and an update from one release to the next were not tried on a Mac. Reports are welcome.
 - The Mac app is signed ad hoc, not notarized: macOS asks once (step 2 above).
 - **The first start has not been run on a real Windows PC or on Linux ARM64 / 32-bit x86 hardware:** Windows was run under Wine, the Linux ARM64 and x86 packages are built the same way but were not started. The zenity and kdialog progress dialogs were not looked at (the terminal output was). Reports are welcome.

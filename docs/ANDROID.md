@@ -23,7 +23,8 @@ The release key is `~/.config/ut99-android/release.jks` (password in `release.pa
 
 ## On the device
 
-* `GameLayout`: `files/game/{System,Textures,Maps,...}` are link farms over the patch files and the player's install (the patch wins; a folder `HDTextures` in the data folder comes first in the textures). Settings: `files/config/UnrealTournament.ini`, `User.ini`.
+* `GameLayout`: `files/game/{System,Textures,Maps,...}` are link farms over the patch files and the player's install (the patch wins; a folder `HDTextures` in the data folder comes first in the textures). Settings: `files/config/UnrealTournament.ini`, `User.ini`. Saved games: `files/game/Save`.
+* `SaveDoor`: cloud saves in RecompLauncher. A content provider at `<package>.recompsaves` that answers only RecompLauncher (package name and signing certificate) and gives it the files of `files/game/Save` (place 0) and `files/config/User.ini`, which has the ladder progress (place 1). Backups match the places by number, so their order has to stay. It is our own code for the "save door" interface in RecompLauncher's `docs/DEVELOPERS.md`: their `RecompSaveDoor.java` is GPL-3 and does not go with this app's license. If they ever change their signing certificate, `SaveDoor.CERT` has to follow.
 * `MapUnpack`: the retail CDs ship some maps as `.unr.uz`; they are decompressed once with the engine's own `ucc decompress` into `files/maps`.
 * `EngineActivity`: a new ini gets the screen's shape at 720 lines, the GPU render device, the console class `UTPad.UTPadConsole`, and the menus at 1.5x (as on 640x480). Without a map argument the game starts as on a PC (the intro, then the menu).
 * Setup screen (`MainActivity`): data check, renderer, resolution, Play, and "Reset settings to defaults" (the next Play starts from fresh inis; the game data is not touched).

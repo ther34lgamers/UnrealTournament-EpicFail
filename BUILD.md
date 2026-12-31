@@ -34,7 +34,7 @@ The packages land in:
 
 * `build/ut/release/<tag>/UnrealTournament-469e-<tag>-{linux-amd64,linux-arm64,windows-x86}.zip` and the two `.AppImage`s
 * `build/release/UnrealTournament-<tag>-android-arm64-x86_64.apk`
-* `build/macos/ut/release/<tag>/UnrealTournament-469e-<tag>-macos.dmg` (with `--macos`)
+* `build/macos/ut/release/<tag>/UnrealTournament-469e-<tag>-macos.dmg` and `-macos.zip`, the same app for RecompLauncher (with `--macos`)
 
 with their SHA-256 sums printed at the end. The first run takes a while (every platform's native code); later runs reuse `build/` and `third_party/`.
 
