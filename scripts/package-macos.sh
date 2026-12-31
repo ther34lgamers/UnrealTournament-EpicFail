@@ -66,6 +66,7 @@ utpad=build/macos/ut/UTPad.dylib; xgl=build/macos/xopenglex/469/XOpenGLDrvEX.dyl
 for f in "$utpad" "$xgl"; do
   [[ -f "$f" ]] || { echo "no $f" >&2; exit 2; }
   [[ "$(lipo -archs "$f")" == "x86_64 arm64" ]] || { echo "$f: $(lipo -archs "$f"), not x86_64 + arm64" >&2; exit 2; }
+  ! grep -aqF "$HOME/" "$f" || { echo "$f names this Mac's home folder: build it again (scripts/macos/module.sh maps the paths)" >&2; exit 2; }
 done
 commit="${UEM_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"   # (from Linux: the Mac's copy has no .git)
 
