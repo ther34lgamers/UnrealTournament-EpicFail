@@ -48,7 +48,7 @@ if [[ "$platform" == windows-x86 ]]; then
   python3 -I "$here/tools/win32_sdk_headers.py" "$sdk" "$inc" >/dev/null
   # NO_APP_MALLOC, as OldUnreal's own STL-using devices: otherwise the files that include Core.h get inline operator new/delete
   # on the engine's allocator and the engine-independent files the C runtime's, and merged STL code frees on the wrong heap.
-  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++14 -fms-compatibility-version=19.30 /O2 /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc
+  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++14 -fms-compatibility-version=19.30 /O2 "/clang:-ffile-prefix-map=$here/=" "/clang:-ffile-prefix-map=$sdk/=" /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc
       /MT -w -ffp-contract=off /DWIN32 /D_WINDOWS /DUNICODE /D_UNICODE /DHAVE_PRAGMA_PACK=1 /DRELEASE /D_RELEASE /DNDEBUG /DMOD_BUILD=1
       /DWINDOWS_IGNORE_PACKING_MISMATCH=1 /D__XNAMATHVECTOR_INL__=1 /DThisPackage=SoftDrv '/DSOFTDRV_API=__declspec(dllexport)' /DNO_APP_MALLOC
       /imsvc "$xw/crt/include" /imsvc "$xw/sdk/include/ucrt" /imsvc "$xw/sdk/include/um" /imsvc "$xw/sdk/include/shared"
@@ -64,7 +64,7 @@ if [[ "$platform" == windows-x86 ]]; then
 fi
 
 engine="${ENGINE_DIR:?set ENGINE_DIR to the engine binary folder (Core.so, Engine.so)}"
-common=(-fPIC -O2 -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
+common=(-fPIC -O2 -ffile-prefix-map="$here/=" -ffile-prefix-map="$sdk/=" -fsigned-char -fno-strict-aliasing -ffp-contract=off -w -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
         -DHAVE_PRAGMA_PACK=1 -DRELEASE -D_RELEASE -DNDEBUG -DGPackage=LocalPackageNameSoftDrv -I"$sdk/Core/Inc" -I"$sdk/Engine/Inc" -I"$sdk/Render/Inc")
 if [[ "$ver" == 227 ]]; then common=(-std=gnu++17 -D__UNIX__=1 "${common[@]}"); else common=(-std=gnu++14 -DMOD_BUILD=1 "${common[@]}"); fi
 case "$platform" in

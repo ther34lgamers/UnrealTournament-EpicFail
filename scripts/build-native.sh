@@ -14,7 +14,7 @@ repo="$GAME_FOLDER"; [[ "$(basename "$(dirname "$GAME_FOLDER")")" == games && -f
 sdk="$repo/third_party/oldunreal-469e/sdk"; platform="${PLATFORM:-linux-amd64}"
 src="$GAME_FOLDER/src/native/UTPad"; pad="$repo/src/native/NabCompat"; [[ -d "$pad" ]] || pad="$GAME_FOLDER/src/native/NabCompat"
 out="$repo/build/ut/native/$platform"; mkdir -p "$out"
-common=(-std=gnu++17 -D__UNIX__=1 -fPIC -O2 -fsigned-char -fno-strict-aliasing -Wno-inline-new-delete -DMOD_BUILD=1 -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
+common=(-std=gnu++17 -D__UNIX__=1 -fPIC -O2 -ffile-prefix-map="$repo/=" -fsigned-char -fno-strict-aliasing -Wno-inline-new-delete -DMOD_BUILD=1 -DUNICODE=1 -D_UNICODE=1 -D_REENTRANT=1
         -DHAVE_PRAGMA_PACK=1 -DRELEASE -D_RELEASE -DNDEBUG -I"$sdk/Core/Inc" -I"$sdk/Engine/Inc" -I"$src" -I"$pad" -I"$repo/src/native/common")
 lld="$repo/build/tools/lld"; [[ -x "$lld/ld.lld" ]] || lld=""
 if [[ "$platform" == macos ]]; then
@@ -27,7 +27,7 @@ if [[ "$platform" == windows-x86 ]]; then
   command -v clang-cl >/dev/null || export PATH="$repo/build/tools/clang-cl-bin:$PATH"
   xw="${XWIN_DIR:-$repo/build/tools/xwin-splat}"; lldw="$repo/build/tools/lld"; obj="$out/obj"; rm -rf "$obj"; mkdir -p "$obj"
   inc="$repo/build/sdk-win32"; python3 -I "$repo/tools/win32_sdk_headers.py" "$sdk" "$inc" >/dev/null
-  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++17 -fms-compatibility-version=19.30 /O2 /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc /MT -w
+  cl=(clang-cl --target=i686-pc-windows-msvc /c /TP /std:c++17 -fms-compatibility-version=19.30 /O2 "/clang:-ffile-prefix-map=$repo/=" /Zc:wchar_t- /Zp4 /arch:SSE2 /GR- /EHsc /MT -w
       -ffp-contract=off -fsigned-char /DWIN32 /D_WINDOWS /D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH /DUNICODE /D_UNICODE /DHAVE_PRAGMA_PACK=1 /DRELEASE /D_RELEASE /DNDEBUG /DMOD_BUILD=1
       /DWINDOWS_IGNORE_PACKING_MISMATCH=1 /D__XNAMATHVECTOR_INL__=1 /DThisPackage=UTPad /DNO_APP_MALLOC /D_ALLOW_KEYWORD_MACROS
       /imsvc "$xw/crt/include" /imsvc "$xw/sdk/include/ucrt" /imsvc "$xw/sdk/include/um" /imsvc "$xw/sdk/include/shared"
@@ -49,7 +49,7 @@ esac
 [[ -d "$sr" ]] || { echo "no sysroot at $sr (scripts/fetch-deps.sh, or set SYSROOT)" >&2; exit 2; }
 gcc="$(ls -d "$sr"/usr/lib/gcc/$triple/* | sort -V | tail -1)"
 tc=(--target=$triple --sysroot="$sr" --gcc-install-dir="$gcc")
-clang++ "${tc[@]}" -std=gnu++11 -fPIC -O2 -c -I"$sr/usr/include/SDL2" -I"$pad" "$pad/GamepadSDL.cpp" -o "$out/GamepadSDL.o"
+clang++ "${tc[@]}" -std=gnu++11 -fPIC -O2 -ffile-prefix-map="$repo/=" -c -I"$sr/usr/include/SDL2" -I"$pad" "$pad/GamepadSDL.cpp" -o "$out/GamepadSDL.o"
 clang++ "${tc[@]}" "${arch[@]}" "${common[@]}" -shared -pipe -fuse-ld=lld ${lld:+--ld-path="$lld/ld.lld"} -static-libstdc++ -static-libgcc \
   "$src/UTPadNatives.cpp" "$out/GamepadSDL.o" -o "$out/UTPad.so" -Wl,--no-undefined "$core" "$(dirname "$core")/Engine.so" "$sr/usr/lib/$triple/libSDL2-2.0.so" -ldl -Wl,-rpath,'$ORIGIN'
 rm -f "$out/GamepadSDL.o"
